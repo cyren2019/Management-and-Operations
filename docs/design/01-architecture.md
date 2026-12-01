@@ -249,7 +249,7 @@ MetricResult query(String code, MetricParams params, ScopeContext scope, Instant
 flowchart TB
     subgraph Host[内网单机 Linux]
         NG[Nginx<br/>443 TLS]
-        APP[ops-app<br/>Spring Boot :8080]
+        APP[ops-app<br/>Spring Boot :10080]
         PG[(postgres:16<br/>volume pgdata)]
         RD[(redis:7)]
         VOL[[volume attachments]]

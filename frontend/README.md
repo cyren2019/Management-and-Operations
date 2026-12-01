@@ -7,13 +7,13 @@ Vue 3 + Vite + TypeScript 单页应用，覆盖 M1 已落地的后端能力：�
 ```bash
 cd frontend
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:8089
 ```
 
-开发服务器把 `/api` 代理到后端，默认 `http://localhost:8080`。后端不在默认端口时：
+开发服务器把 `/api` 代理到后端，默认 `http://localhost:10080`。后端不在默认端口时：
 
 ```powershell
-$env:VITE_PROXY_TARGET = "http://127.0.0.1:8081"
+$env:VITE_PROXY_TARGET = "http://127.0.0.1:10080"
 npm run dev
 ```
 
@@ -21,7 +21,7 @@ npm run dev
 
 ```bash
 npm run build      # 先 vue-tsc 类型检查，再输出 dist/
-npm run preview
+npm run preview    # http://localhost:8089
 ```
 
 部署时把 `dist/` 交给网关/静态服务器，并把 `/api` 反向代理到后端；Session Cookie 与 CSRF 均为同源，不需要额外 CORS 配置。

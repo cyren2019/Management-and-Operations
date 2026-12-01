@@ -19,7 +19,7 @@ spring:
       port: ${REDIS_PORT:6379}
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:10080}
   servlet:
     session:
       timeout: 30m

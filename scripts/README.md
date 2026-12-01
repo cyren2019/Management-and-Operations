@@ -82,8 +82,8 @@ cp scripts/dev.env.example scripts/dev.env
 | `OPS_DB_CONTAINER` | `ops-db` | Docker 容器名 |
 | `OPS_DB_PORT` | `55433` | 映射到宿主机的端口（避开测试库 55432） |
 | `OPS_DB_NAME` | `ops` | 数据库名 |
-| `OPS_BACKEND_PORT` | `8081` | 后端端口（8080 常被其他项目占用） |
-| `OPS_FRONTEND_PORT` | `5173` | 前端端口 |
+| `OPS_BACKEND_PORT` | `10080` | 后端端口 |
+| `OPS_FRONTEND_PORT` | `8089` | 前端端口 |
 | `OPS_FRONTEND_HOST` | `127.0.0.1` | Vite 监听地址，需要局域网访问时改为 `0.0.0.0` |
 | `OPS_RATE_LIMIT_STORE` | `memory` | 开发环境不依赖 Redis；生产改为 `redis` |
 | `OPS_ATTACHMENT_ROOT` | `backend/data/attachments` | 附件持久化目录 |

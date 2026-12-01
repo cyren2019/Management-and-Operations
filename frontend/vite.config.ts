@@ -6,13 +6,16 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [vue()],
     server: {
-      port: 5173,
+      port: 8089,
       proxy: {
         '/api': {
-          target: env.VITE_PROXY_TARGET || 'http://localhost:8080',
+          target: env.VITE_PROXY_TARGET || 'http://localhost:10080',
           changeOrigin: true,
         },
       },
+    },
+    preview: {
+      port: 8089,
     },
   }
 })
