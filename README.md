@@ -6,6 +6,28 @@
 - 术语表：[GLOSSARY.md](GLOSSARY.md)
 - 架构决策：[docs/adr/README.md](docs/adr/README.md)
 
+## 本地启动
+
+Windows（PowerShell）：
+
+```powershell
+.\scripts\start.ps1
+```
+
+Linux / macOS / WSL：
+
+```bash
+chmod +x scripts/*.sh
+./scripts/start.sh
+```
+
+脚本会拉起 PostgreSQL 容器（55433）、后端（8081）和前端（5173），首次启动自动生成管理员密码并保存到 `.run/admin-password.txt`。停止、端口/数据库配置与日志说明见 [scripts/README.md](scripts/README.md)。
+
+```powershell
+.\scripts\stop.ps1            # 停服务，保留数据库数据
+.\scripts\stop.ps1 -RemoveDb  # 连数据库容器一起删除
+```
+
 ## 设计文档
 
 | 文档 | 内容 |

@@ -8,6 +8,12 @@ frontend/node_modules/
 .playwright-mcp/
 shots/
 
+# Local runtime (PID, logs, generated admin password)
+.run/
+
+# Local dev config (copy from scripts/dev.env.example)
+scripts/dev.env
+
 # Runtime data (attachment blobs, exports)
 backend/data/
 data/
