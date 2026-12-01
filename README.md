@@ -1,0 +1,29 @@
+# 部门经营管理平台
+
+以项目为业务载体、合同为交易主线、预算与经营流水为数据基础、经营分析为核心目标的部门经营管理平台。一期为 Web 端内网系统，不替代财务核算系统。
+
+- 需求基线：[软件规格需求说明书.md](软件规格需求说明书.md)
+- 术语表：[GLOSSARY.md](GLOSSARY.md)
+- 架构决策：[docs/adr/README.md](docs/adr/README.md)
+
+## 设计文档
+
+| 文档 | 内容 |
+|---|---|
+| [01-architecture.md](docs/design/01-architecture.md) | 总体架构、模块划分、权限/指标/审计/导入机制、部署 |
+| [02-domain-model.md](docs/design/02-domain-model.md) | 领域模型、状态机、业务规则落地、关键场景 |
+| [03-metric-dictionary.md](docs/design/03-metric-dictionary.md) | 全部经营指标的口径、来源与下钻 |
+| [04-api.md](docs/design/04-api.md) | REST 接口概要、权限、错误码、导入协议 |
+| [05-ui-pages.md](docs/design/05-ui-pages.md) | 导航、页面清单、图谱与交互规范 |
+| [06-roadmap.md](docs/design/06-roadmap.md) | 四个里程碑、验收映射、测试与上线计划 |
+| [07-review-report.md](docs/design/07-review-report.md) | 多智能体设计评审：10 组 P1、13 组 P2、6 个待拍板问题 |
+
+## 数据库
+
+- [db/schema.sql](db/schema.sql)：PostgreSQL 16 结构基线（设计参考）
+- [db/seed.sql](db/seed.sql)：部门、角色、权限目录、字典、编号规则
+- [db/migration/](db/migration/README.md)：Flyway V1–V7 可执行迁移
+- [db/tests/smoke.sql](db/tests/smoke.sql)：视图、状态机、asOf、红冲、禁删与资本化守卫的冒烟脚本
+- [backend/](backend/README.md)：门禁实现（scope、审计脱敏、登录限速、日检、V6/V7 写入守卫）
+
+> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V7 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已落地：登录/CSRF/权限点、scope 读写守卫、项目、合同（关联/变更审批）、往来单位、字典、审计与审批记录；30 个后端测试全部通过。剩余：用户管理、附件、期间指标 Mapper、导入主数据撤销路径、前端。详见 [评审报告](docs/design/07-review-report.md) 与 [backend/README.md](backend/README.md)。

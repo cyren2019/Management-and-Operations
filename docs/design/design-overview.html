@@ -1,0 +1,581 @@
+<title>经营平台设计总览</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: ledger-style document with a sticky index rail; diagrams sit on a hairline grid. */
+  :root {
+    --bg: #f2f4ef;
+    --surface: #fbfcf9;
+    --surface-2: #e9ede6;
+    --ink: #15201c;
+    --muted: #5c6a63;
+    --line: #d3dad2;
+    --accent: #0e6b5c;
+    --accent-ink: #f6fffc;
+    --accent-soft: #dceee8;
+    --amber: #a85d17;
+    --amber-soft: #f6e8d6;
+    --danger: #a03a32;
+    --danger-soft: #f5dedb;
+    --code-bg: #e7ebe5;
+    --font-display: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+    --font-body: "Inter", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c1311;
+      --surface: #131c19;
+      --surface-2: #1a2622;
+      --ink: #e7eee9;
+      --muted: #9ba9a2;
+      --line: #2a3833;
+      --accent: #62c9b6;
+      --accent-ink: #06201b;
+      --accent-soft: #16312b;
+      --amber: #e3a25c;
+      --amber-soft: #332515;
+      --danger: #e58277;
+      --danger-soft: #331a18;
+      --code-bg: #101a17;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c1311;
+    --surface: #131c19;
+    --surface-2: #1a2622;
+    --ink: #e7eee9;
+    --muted: #9ba9a2;
+    --line: #2a3833;
+    --accent: #62c9b6;
+    --accent-ink: #06201b;
+    --accent-soft: #16312b;
+    --amber: #e3a25c;
+    --amber-soft: #332515;
+    --danger: #e58277;
+    --danger-soft: #331a18;
+    --code-bg: #101a17;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.7;
+    padding-left: max(20px, env(safe-area-inset-left, 0px));
+    padding-right: max(20px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1160px; margin: 0 auto; padding-block: 36px 64px; }
+  a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+  h1 { margin: 0; font-size: clamp(2.2rem, 5.4vw, 4.3rem); line-height: 1.12; letter-spacing: -0.025em; }
+  h2 { margin: 0 0 12px; font-size: clamp(1.55rem, 2.8vw, 2.15rem); line-height: 1.25; letter-spacing: -0.015em; }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; line-height: 1.35; }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.84rem; line-height: 1.55; }
+  .mono { font-family: var(--font-mono); font-size: 0.78rem; }
+
+  .masthead { border-bottom: 1px solid var(--line); padding-bottom: 34px; margin-bottom: 42px; }
+  .masthead-row { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; flex-wrap: wrap; margin-bottom: 28px; }
+  .wordmark { font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .status { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 0.72rem; color: var(--accent); }
+  .status i { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; display: inline-block; }
+  .lede { margin-top: 18px; font-size: clamp(1rem, 1.5vw, 1.15rem); color: var(--muted); max-width: 64ch; }
+  .meta-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 30px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .meta-strip div { padding: 14px 18px 14px 0; }
+  .meta-strip div + div { border-left: 1px solid var(--line); padding-left: 18px; }
+  .meta-strip b { display: block; font-family: var(--font-display); font-size: clamp(1.6rem, 3vw, 2.2rem); line-height: 1; font-weight: 600; }
+  .meta-strip span { display: block; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
+
+  .shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 56px; align-items: start; }
+  .rail { position: sticky; top: 24px; align-self: start; }
+  .rail-title { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .rail nav { display: flex; flex-direction: column; gap: 2px; }
+  .rail nav a { display: block; padding: 5px 0; color: var(--muted); text-decoration: none; font-size: 0.88rem; border-bottom: 1px dotted transparent; }
+  .rail nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  .rail-note { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 0.76rem; color: var(--muted); line-height: 1.6; }
+
+  section { margin-bottom: 62px; scroll-margin-top: 24px; }
+  .kicker { display: block; margin-bottom: 8px; font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent); }
+  .section-intro { font-size: 1.02rem; color: var(--muted); max-width: 66ch; }
+
+  .figure { margin: 24px 0 0; padding: 18px 18px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 2px; }
+  .diagram-wrap { overflow-x: auto; }
+  .diagram { display: block; width: 100%; min-width: 700px; height: auto; color: var(--ink); }
+  .diagram text { font-family: var(--font-body); fill: currentColor; font-size: 12px; }
+  .diagram .title { font-size: 13px; font-weight: 600; }
+  .diagram .sub { font-size: 11px; fill: var(--muted); }
+  .diagram .label { font-size: 10.5px; fill: var(--muted); }
+  .diagram .box rect { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+  .diagram .box.accent rect { stroke: var(--accent); stroke-width: 1.6; }
+  .diagram .box.dashed rect { stroke-dasharray: 4 4; }
+  .diagram .link { stroke: currentColor; stroke-width: 1.15; fill: none; }
+  .diagram .link.dashed { stroke-dasharray: 4 4; }
+  .diagram .link.accent { stroke: var(--accent); stroke-width: 1.6; }
+  figcaption { margin-top: 12px; font-size: 0.78rem; color: var(--muted); line-height: 1.55; }
+
+  .two-col { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); gap: 34px; align-items: start; }
+  .clean { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .clean li { position: relative; padding-left: 20px; font-size: 0.94rem; }
+  .clean li::before { content: "—"; position: absolute; left: 0; color: var(--accent); }
+
+  .relation { border: 1px solid var(--line); background: var(--surface); padding: 18px; border-radius: 2px; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; }
+  .relation .node { border: 1px solid var(--line); padding: 14px; background: var(--bg); }
+  .relation .node b { display: block; font-family: var(--font-display); font-size: 1.15rem; }
+  .relation .node span { display: block; margin-top: 4px; font-size: 0.76rem; color: var(--muted); line-height: 1.5; }
+  .relation .join { text-align: center; font-family: var(--font-mono); font-size: 0.68rem; color: var(--accent); letter-spacing: 0.06em; white-space: nowrap; }
+
+  .formula { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); background: var(--surface-2); font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.8; color: var(--ink); overflow-x: auto; }
+  .formula b { color: var(--accent); font-weight: 600; }
+
+  .decision-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+  .decision { border: 1px solid var(--line); background: var(--surface); padding: 18px; border-radius: 2px; }
+  .decision .tag { display: inline-block; margin-bottom: 10px; padding: 2px 8px; background: var(--accent-soft); color: var(--accent); font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; }
+  .decision p { margin: 0 0 10px; font-size: 0.9rem; color: var(--muted); }
+  .decision small { font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+
+  .table-wrap { margin-top: 20px; overflow-x: auto; border: 1px solid var(--line); background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.78rem; min-width: 720px; }
+  th, td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { font-family: var(--font-mono); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--surface-2); font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td:first-child { font-weight: 600; }
+  .scope-legend { margin-top: 10px; font-size: 0.74rem; color: var(--muted); }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+  .metric { border-top: 2px solid var(--accent); padding: 12px 0 0; }
+  .metric b { display: block; font-family: var(--font-mono); font-size: 0.68rem; color: var(--accent); letter-spacing: 0.06em; }
+  .metric span { display: block; margin-top: 4px; font-size: 0.86rem; color: var(--muted); line-height: 1.55; }
+
+  .milestones { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+  .milestones li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 18px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+  .milestones .step { font-family: var(--font-display); font-size: 1.55rem; color: var(--accent); line-height: 1; }
+  .milestones p { margin: 4px 0 0; font-size: 0.9rem; color: var(--muted); }
+
+  .callout { margin-top: 20px; padding: 16px 18px; border: 1px solid var(--amber); background: var(--amber-soft); border-radius: 2px; }
+  .callout strong { color: var(--amber); }
+  .callout p { margin: 0; max-width: none; font-size: 0.9rem; }
+
+  .pills { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pills li { padding: 5px 10px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); font-size: 0.76rem; }
+  .pills li::before { content: "✓"; color: var(--accent); margin-right: 6px; }
+
+  .residual { margin-top: 18px; padding: 16px 18px; border: 1px solid var(--line); background: var(--surface); }
+  .residual h3 { font-size: 0.92rem; }
+  .residual ol { margin: 8px 0 0; padding-left: 20px; }
+  .residual li { font-size: 0.84rem; color: var(--muted); margin-bottom: 5px; }
+
+  .doc-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line); }
+  .doc-list li { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 0.84rem; }
+  .doc-list code { font-family: var(--font-mono); font-size: 0.74rem; color: var(--accent); }
+  .doc-list span { color: var(--muted); }
+
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-family: var(--font-mono); font-size: 0.68rem; color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .shell { grid-template-columns: 1fr; gap: 30px; }
+    .rail { position: static; }
+    .rail nav { flex-direction: row; flex-wrap: wrap; gap: 4px 18px; }
+    .rail-note { margin-top: 14px; }
+    .two-col { grid-template-columns: 1fr; }
+    .decision-grid { grid-template-columns: 1fr; }
+    .metric-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 620px) {
+    .meta-strip { grid-template-columns: 1fr 1fr; }
+    .meta-strip div:nth-child(3) { border-left: none; padding-left: 0; }
+    .meta-strip div:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .metric-grid { grid-template-columns: 1fr; }
+    .relation { grid-template-columns: 1fr; }
+    .relation .join { border-top: 1px dashed var(--line); padding-top: 10px; }
+    .doc-list li { grid-template-columns: 1fr; gap: 2px; }
+    .milestones li { grid-template-columns: 46px minmax(0, 1fr); gap: 12px; }
+  }
+</style>
+
+<div class="wrap">
+  <header class="masthead">
+    <div class="masthead-row">
+      <span class="wordmark">部门经营管理平台</span>
+      <span class="status"><i></i>设计基线 v1.3 · 2026-12-01</span>
+    </div>
+    <h1>把项目、合同与经营流水<br>放进同一套台账</h1>
+    <p class="lede">项目是业务载体，合同是交易主线，预算与经营流水是数据基础，经营分析是最终结果。系统不替代财务核算，只回答部门经营是否健康。</p>
+    <div class="meta-strip">
+      <div><b>10</b><span>设计层 P1 已关闭</span></div>
+      <div><b>18</b><span>架构决策记录</span></div>
+      <div><b>61</b><span>经营指标</span></div>
+      <div><b>4</b><span>交付里程碑</span></div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="rail">
+      <div class="rail-title">目录</div>
+      <nav>
+        <a href="#architecture">架构</a>
+        <a href="#model">领域模型</a>
+        <a href="#money">资金三层</a>
+        <a href="#decisions">关键决策</a>
+        <a href="#permissions">权限与安全</a>
+        <a href="#metrics">指标与报表</a>
+        <a href="#delivery">交付计划</a>
+        <a href="#review">评审状态</a>
+        <a href="#documents">文档索引</a>
+      </nav>
+      <div class="rail-note">读者：项目负责人、实施与测试团队。页面是设计基线的摘要，完整口径以仓库文档为准。</div>
+    </aside>
+
+    <main>
+      <section id="architecture">
+        <span class="kicker">架构</span>
+        <h2>模块化单体，先把手头的账算清</h2>
+        <p class="section-intro">约 50 名用户、单个部门、10 万条经营流水。这里不需要微服务：一个 Spring Boot 单体、一个 PostgreSQL、一个 Redis 和一卷附件，足够支撑一期，也足够让一个小团队维护。</p>
+
+        <figure class="figure">
+          <div class="diagram-wrap">
+            <svg class="diagram" viewBox="0 0 860 340" role="img" aria-label="浏览器经 Nginx 访问 Spring Boot 单体，读写 PostgreSQL、Redis 与附件卷；现有 PMS 通过项目编号深链，Excel 负责导入导出。">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+                </marker>
+                <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+                </marker>
+              </defs>
+
+              <g class="box">
+                <rect x="20" y="70" width="140" height="64" rx="2"></rect>
+                <text x="90" y="98" text-anchor="middle" class="title">浏览器</text>
+                <text x="90" y="116" text-anchor="middle" class="sub">Vue 3 · Chrome / Edge</text>
+              </g>
+              <g class="box">
+                <rect x="200" y="70" width="120" height="64" rx="2"></rect>
+                <text x="260" y="98" text-anchor="middle" class="title">Nginx</text>
+                <text x="260" y="116" text-anchor="middle" class="sub">TLS · 反向代理</text>
+              </g>
+              <g class="box accent">
+                <rect x="360" y="44" width="230" height="116" rx="2"></rect>
+                <text x="475" y="72" text-anchor="middle" class="title">Spring Boot 单体</text>
+                <text x="475" y="94" text-anchor="middle" class="sub">项目 · 合同 · 预算</text>
+                <text x="475" y="112" text-anchor="middle" class="sub">成本 · 资金 · 研发 · 资产</text>
+                <text x="475" y="130" text-anchor="middle" class="sub">指标层 · 权限 scope</text>
+              </g>
+              <g class="box">
+                <rect x="650" y="32" width="150" height="64" rx="2"></rect>
+                <text x="725" y="60" text-anchor="middle" class="title">PostgreSQL 16</text>
+                <text x="725" y="78" text-anchor="middle" class="sub">业务数据</text>
+              </g>
+              <g class="box">
+                <rect x="650" y="112" width="150" height="56" rx="2"></rect>
+                <text x="725" y="136" text-anchor="middle" class="title">Redis 7</text>
+                <text x="725" y="154" text-anchor="middle" class="sub">Session · 缓存</text>
+              </g>
+              <g class="box">
+                <rect x="650" y="190" width="150" height="56" rx="2"></rect>
+                <text x="725" y="214" text-anchor="middle" class="title">附件卷</text>
+                <text x="725" y="232" text-anchor="middle" class="sub">本地文件 · 哈希清单</text>
+              </g>
+              <g class="box dashed">
+                <rect x="380" y="252" width="190" height="56" rx="2"></rect>
+                <text x="475" y="276" text-anchor="middle" class="title">现有 PMS</text>
+                <text x="475" y="294" text-anchor="middle" class="sub">任务 · 里程碑 · 甘特图</text>
+              </g>
+              <g class="box dashed">
+                <rect x="200" y="252" width="130" height="56" rx="2"></rect>
+                <text x="265" y="276" text-anchor="middle" class="title">Excel</text>
+                <text x="265" y="294" text-anchor="middle" class="sub">模板 · 批次</text>
+              </g>
+
+              <line class="link" x1="160" y1="102" x2="200" y2="102" marker-end="url(#arrow)"></line>
+              <text x="180" y="94" text-anchor="middle" class="label">HTTPS</text>
+              <line class="link" x1="320" y1="102" x2="360" y2="102" marker-end="url(#arrow)"></line>
+              <text x="340" y="94" text-anchor="middle" class="label">反代</text>
+              <line class="link accent" x1="590" y1="70" x2="650" y2="64" marker-end="url(#arrow-accent)"></line>
+              <text x="620" y="58" text-anchor="middle" class="label">SQL</text>
+              <line class="link accent" x1="590" y1="112" x2="650" y2="138" marker-end="url(#arrow-accent)"></line>
+              <text x="620" y="126" text-anchor="middle" class="label">Session</text>
+              <line class="link" x1="590" y1="154" x2="650" y2="216" marker-end="url(#arrow)"></line>
+              <text x="620" y="196" text-anchor="middle" class="label">文件</text>
+              <line class="link dashed" x1="475" y1="160" x2="475" y2="252" marker-end="url(#arrow)"></line>
+              <text x="540" y="208" text-anchor="middle" class="label">项目编号深链</text>
+              <line class="link dashed" x1="330" y1="280" x2="368" y2="160" marker-end="url(#arrow)"></line>
+              <text x="318" y="206" text-anchor="middle" class="label">导入 / 导出</text>
+              <text x="800" y="316" text-anchor="end" class="label">实线：应用内调用 · 虚线：项目编号对齐 / 文件</text>
+            </svg>
+          </div>
+          <figcaption>一期不共享数据库、不互相调用：经营平台拥有经营主数据，PMS 继续做执行域，两边只用项目编号对齐。</figcaption>
+        </figure>
+
+        <ul class="clean" style="margin-top:22px">
+          <li><b>独立部署</b>：复用 PMS 的技术栈与工程规范，但不把经营字段塞进已稳定的 PMS。</li>
+          <li><b>单一指标层</b>：驾驶舱、项目分析、部门报表只消费同一个指标服务，不允许各页面自写统计 SQL。</li>
+          <li><b>本地附件卷</b>：通过 StorageService 抽象，未来可换对象存储；数据库与附件分开备份。</li>
+        </ul>
+      </section>
+
+      <section id="model">
+        <span class="kicker">领域模型</span>
+        <h2>项目与合同独立建模，多对多关联</h2>
+        <div class="two-col">
+          <div>
+            <p>合同不写进项目主表，项目也不挂在合同下面。两者通过中间表关联，记录关系类型与分配金额/比例；一份合同可以支撑多个项目，一个项目也可以由多份合同共同支撑。</p>
+            <ul class="clean">
+              <li><b>四类项目</b>：承揽、内部研发、资本性投资、内部专项。</li>
+              <li><b>四类合同</b>：承揽（收入）、外委（支出）、采购（支出）、其他。</li>
+              <li><b>补充协议</b>：金额与条款变化记为合同变更，不另建一份合同重复统计。</li>
+              <li><b>合同结算</b>：独立的结算记录，与收入确认、回款分别统计。</li>
+              <li><b>研发与资本</b>：可独立存在，也可通过成果应用、采购合同与承揽项目关联。</li>
+            </ul>
+          </div>
+          <div>
+            <div class="relation">
+              <div class="node"><b>项目</b><span>业务载体<br>预算、成本、进度</span></div>
+              <div class="join">↔ 多对多<br>分配金额 / 比例</div>
+              <div class="node"><b>合同</b><span>交易载体<br>收入、支出、结算</span></div>
+            </div>
+            <p class="small muted" style="margin-top:12px">关联类型：收入来源、外委支出、采购支出、其他。分配合计不得超过合同当前有效金额。</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="money">
+        <span class="kicker">资金三层</span>
+        <h2>计划、确认、现金，是三件事</h2>
+        <p class="section-intro">合同 100 万，已确认应收 60 万，实际收到 40 万，应收余额是 20 万。不是 60 万，也不是 100 万。系统把这三个数字放在三条记录里，而不是塞进一个字段。</p>
+
+        <figure class="figure">
+          <div class="diagram-wrap">
+            <svg class="diagram" viewBox="0 0 860 330" role="img" aria-label="履约节点是计划层，收入确认与成本记录是确认层，资金流水是现金层；三层不互相替代，统一由指标口径层汇总。">
+              <defs>
+                <marker id="arrow2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+                </marker>
+                <marker id="arrow2-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+                </marker>
+              </defs>
+
+              <text x="18" y="66" class="label">计划</text>
+              <text x="18" y="176" class="label">确认</text>
+              <text x="18" y="286" class="label">实际</text>
+
+              <g class="box">
+                <rect x="80" y="30" width="400" height="72" rx="2"></rect>
+                <text x="100" y="58" class="title">履约节点</text>
+                <text x="100" y="78" class="sub">到期日 · 计划金额</text>
+                <text x="460" y="58" text-anchor="end" class="label">应收 / 付款计划</text>
+              </g>
+              <g class="box">
+                <rect x="80" y="140" width="400" height="72" rx="2"></rect>
+                <text x="100" y="168" class="title">收入确认 / 成本记录</text>
+                <text x="100" y="188" class="sub">确认收入 = 应收；成本 ≠ 付款</text>
+                <text x="460" y="168" text-anchor="end" class="label">会计层</text>
+              </g>
+              <g class="box">
+                <rect x="80" y="250" width="400" height="72" rx="2"></rect>
+                <text x="100" y="278" class="title">资金流水</text>
+                <text x="100" y="298" class="sub">回款 / 付款 · 实际发生</text>
+                <text x="460" y="278" text-anchor="end" class="label">现金层</text>
+              </g>
+
+              <line class="link dashed" x1="280" y1="102" x2="280" y2="140" marker-end="url(#arrow2)"></line>
+              <text x="296" y="126" class="label">到期提醒，不自动确认</text>
+              <line class="link dashed" x1="280" y1="212" x2="280" y2="250" marker-end="url(#arrow2)"></line>
+              <text x="296" y="236" class="label">不逐笔核销</text>
+
+              <g class="box accent">
+                <rect x="560" y="104" width="270" height="146" rx="2"></rect>
+                <text x="580" y="132" class="title">指标口径层</text>
+                <text x="580" y="152" class="sub">每个指标只定义一次</text>
+                <text x="580" y="176" class="sub">应收 / 应付 / 毛利</text>
+                <text x="580" y="194" class="sub">回款率 / 预算执行 / 现金流</text>
+                <text x="580" y="222" class="sub">下钻回原始记录</text>
+              </g>
+              <line class="link accent" x1="480" y1="66" x2="560" y2="128" marker-end="url(#arrow2-accent)"></line>
+              <line class="link accent" x1="480" y1="176" x2="560" y2="176" marker-end="url(#arrow2-accent)"></line>
+              <line class="link accent" x1="480" y1="286" x2="560" y2="224" marker-end="url(#arrow2-accent)"></line>
+              <text x="516" y="166" text-anchor="middle" class="label">统一口径</text>
+            </svg>
+          </div>
+          <figcaption>计划层只做提醒，确认层形成应收/成本，现金层记录实际收付。逾期是会计层的近似判断，不把回款逐笔核销到节点。</figcaption>
+        </figure>
+
+        <div class="formula">
+          <b>应收</b> = 已确认收入 − 实际回款　　<b>应付</b> = 关联成本 − 实际付款<br>
+          <b>项目毛利</b> = 确认收入 − 项目成本（非资本化成本 + 分摊折旧）<br>
+          <b>部门经营利润</b> = 确认收入 − 全部非资本化成本 − 全部折旧
+        </div>
+      </section>
+
+      <section id="decisions">
+        <span class="kicker">关键决策</span>
+        <h2>六条不能回退的取舍</h2>
+        <div class="decision-grid">
+          <article class="decision">
+            <span class="tag">建模</span>
+            <h3>项目与合同独立，多对多</h3>
+            <p>合同编号不写进项目主表；中间表记录关系类型与分配金额/比例，防止一份合同被多个项目重复统计。</p>
+            <small>ADR-0005 · 0007</small>
+          </article>
+          <article class="decision">
+            <span class="tag">金额</span>
+            <h3>有效金额只由变更计算</h3>
+            <p>当前有效金额 = 原始金额 + 已批准变更。禁止手工改有效金额，变更保留完整历史，补充协议不另建合同。</p>
+            <small>ADR-0005</small>
+          </article>
+          <article class="decision">
+            <span class="tag">资金</span>
+            <h3>成本与付款分离</h3>
+            <p>成本记录只表达“发生了多少”，付款在合同/项目层统计。外委付款按合同节点发生，不强行拆到成本行。</p>
+            <small>ADR-0004</small>
+          </article>
+          <article class="decision">
+            <span class="tag">指标</span>
+            <h3>单一指标口径层</h3>
+            <p>每个指标只定义一次，返回数值、口径、来源与下钻。报表和驾驶舱不允许另写统计 SQL。</p>
+            <small>ADR-0006</small>
+          </article>
+          <article class="decision">
+            <span class="tag">权限</span>
+            <h3>关系管数据，读写都校验</h3>
+            <p>角色决定能做什么，项目负责人/成员/合同负责人/关联关系决定能看哪些行；指标缓存带范围指纹。</p>
+            <small>ADR-0007 · 0017</small>
+          </article>
+          <article class="decision">
+            <span class="tag">边界</span>
+            <h3>研发与资本一期定型</h3>
+            <p>研发档案、资本投资类别、资产与折旧在一期立住数据模型；效益评价与自动折旧留给后续。</p>
+            <small>ADR-0010 · 0015 · 0016</small>
+          </article>
+        </div>
+      </section>
+
+      <section id="permissions">
+        <span class="kicker">权限与安全</span>
+        <h2>角色管模块，关系管数据</h2>
+        <p class="section-intro">六类角色只决定模块与动作；数据范围由项目负责人、项目成员、合同负责人、项目-合同关联、研发成果应用、资产使用关系推导。读取、写入、下钻、导出、图谱、附件、审批查询都走同一套范围校验，越权一律 404。</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>角色</th><th>驾驶舱</th><th>项目</th><th>合同</th><th>成本</th><th>资金</th><th>研发</th><th>资产</th><th>分析</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>部门负责人</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td></tr>
+              <tr><td>经营管理员</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td><td>全部</td></tr>
+              <tr><td>项目经理</td><td>关联</td><td>本人</td><td>关联</td><td>本人</td><td>本人只读</td><td>关联</td><td>使用</td><td>无</td></tr>
+              <tr><td>商务</td><td>关联</td><td>只读</td><td>全部</td><td>只读</td><td>关联合同</td><td>无</td><td>采购</td><td>无</td></tr>
+              <tr><td>财务</td><td>全部</td><td>只读</td><td>只读</td><td>全部</td><td>全部</td><td>只读</td><td>只读</td><td>全部</td></tr>
+              <tr><td>研发</td><td>关联</td><td>关联</td><td>关联</td><td>研发</td><td>无</td><td>全部</td><td>使用</td><td>无</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="scope-legend">本人 = 负责或参与的项目；关联 = 经项目关系、合同关联、研发成果应用可达；只读 = 可查看不可写；采购 = 本人负责采购合同形成的资产；使用 = 本人项目使用的资产。</p>
+        <ul class="clean" style="margin-top:18px">
+          <li><b>写路径也校验</b>：加成员、建项目关系、应用研发成果、写成本分摊、挂附件，都不能把无权对象“拉进”自己的范围。</li>
+          <li><b>会话可吊销</b>：停用、改密、降权、角色权限变更会递增版本并清掉 Redis 会话与权限缓存。</li>
+          <li><b>审计只追加</b>：密码哈希、令牌不落审计；手机号、邮箱、税号脱敏；财务台账禁删、禁 TRUNCATE。</li>
+          <li><b>期初双人审核</b>：期初导入由导入人提交、另一人审核，不能自审；批次撤销按台账整批 VOID。</li>
+        </ul>
+      </section>
+
+      <section id="metrics">
+        <span class="kicker">指标与报表</span>
+        <h2>每个指标只定义一次</h2>
+        <p class="section-intro">61 项指标分布在六个组里，所有驾驶舱与报表都从同一个口径层取数。余额指标支持 asOf 时点；期间指标按业务日期；期初快照参与余额，但不污染当期趋势。</p>
+        <div class="metric-grid">
+          <div class="metric"><b>C01–C12 · 合同</b><span>新签额、有效额、变更额、结算额、执行率、到期/逾期应收、结构。</span></div>
+          <div class="metric"><b>P01–P18 · 项目</b><span>确认收入、实际成本（含折旧）、毛利、预计利润、预算执行、已承诺、进度。</span></div>
+          <div class="metric"><b>F01–F11 · 资金</b><span>应收/应付、预收/预付、回款率、现金流、资金缺口、逾期应付。</span></div>
+          <div class="metric"><b>D01–D09 · 部门</b><span>经营利润、目标达成、超预算、预计亏损、长期未结算、业务结构。</span></div>
+          <div class="metric"><b>R01–R05 · 研发</b><span>研发投入、投入结构、预算执行、成果数、成果应用率。</span></div>
+          <div class="metric"><b>A01–A06 · 资产</b><span>资本投入、原值、净值、期间折旧、利用率、资产使用分布。</span></div>
+        </div>
+        <p class="small muted" style="margin-top:18px">驾驶舱四层：核心指标 → 月度趋势 → 业务结构 → 经营风险。十张报表都支持年度/季度/月、项目、负责人、合同类型筛选，并可下钻到原始记录。</p>
+      </section>
+
+      <section id="delivery">
+        <span class="kicker">交付计划</span>
+        <h2>一次上线，四个纵向里程碑</h2>
+        <ol class="milestones">
+          <li>
+            <span class="step">M1</span>
+            <div><h3>地基</h3><p>账号与权限、数据范围、往来单位、项目、合同、项目-合同关联、合同变更、审批记录、审计、附件。</p></div>
+          </li>
+          <li>
+            <span class="step">M2</span>
+            <div><h3>经营数据</h3><p>预算版本、成本与分摊、履约节点、合同结算、收入确认、资金流水、应收应付、指标层与驾驶舱核心指标。</p></div>
+          </li>
+          <li>
+            <span class="step">M3</span>
+            <div><h3>研发、资本与导入</h3><p>研发档案与成果、资本档案、资产与折旧、项目进度、Excel 导入、期初快照与核对。</p></div>
+          </li>
+          <li>
+            <span class="step">M4</span>
+            <div><h3>图谱、报表与 UAT</h3><p>合同关系图谱、驾驶舱筛选与导出、十张经营报表、指标下钻、性能压测、UAT 与部署手册。</p></div>
+          </li>
+        </ol>
+        <div class="callout">
+          <p><strong>M1 开工前的门禁：</strong>schema 在 PostgreSQL 16 上跑通迁移冒烟；scope 模块与写路径守卫落到代码，并通过六角色 × 八模块的越权矩阵；数据库独立应用角色、审计脱敏白名单、登录限速就位。</p>
+        </div>
+      </section>
+
+      <section id="review">
+        <span class="kicker">评审状态</span>
+        <h2>三轮评审，设计层 P1 清零</h2>
+        <p class="section-intro">5 个初评智能体、3 个定向复审、2 个最终门禁。10 组 P1 已在设计与 schema 中关闭；剩余 7 项是实现/运维级 P2，不再阻塞设计冻结。</p>
+        <ul class="pills">
+          <li>权限贯穿读写</li>
+          <li>导入范围与期初审核</li>
+          <li>会话吊销</li>
+          <li>审计脱敏与不可变</li>
+          <li>审批状态与禁删</li>
+          <li>合同主体</li>
+          <li>资本化边界</li>
+          <li>退款 / 红冲</li>
+          <li>指标口径与 asOf</li>
+          <li>研发 / 资本模型</li>
+        </ul>
+        <div class="residual">
+          <h3>剩余 P2（M1 前处理）</h3>
+          <ol>
+            <li>期间口径的指标 Mapper SQL（P02/P03/P09/P11/R01/R03/D07）。</li>
+            <li>导入主数据撤销的专用删除路径。</li>
+            <li>M1 业务接口与认证接线。</li>
+          </ol>
+        </div>
+        <div class="callout">
+          <p><strong>当前状态：</strong>设计层 P1 清零；V1–V7 迁移与冒烟脚本已在 PostgreSQL 16 执行通过；scope、DB 角色、审计脱敏、登录限速、归档/终止守卫、日检与 M1 项目/合同/往来单位 API 已落地，30 个后端测试通过。完整评审证据、被否定的误报、逐条修订记录见 <span class="mono">07-review-report.md</span>。</p>
+        </div>
+      </section>
+
+      <section id="documents">
+        <span class="kicker">文档索引</span>
+        <h2>完整设计在仓库里</h2>
+        <ul class="doc-list">
+          <li><code>01-architecture.md</code><span>总体架构、模块依赖、权限/指标/审计/导入机制、部署与备份。</span></li>
+          <li><code>02-domain-model.md</code><span>领域模型、状态机、业务规则落地、关键场景走查。</span></li>
+          <li><code>03-metric-dictionary.md</code><span>61 项指标的口径、来源、下钻与期间/时点规则。</span></li>
+          <li><code>04-api.md</code><span>REST 接口、权限、错误码、导入协议、异步导出。</span></li>
+          <li><code>05-ui-pages.md</code><span>导航、页面清单、合同图谱与交互规范。</span></li>
+          <li><code>06-roadmap.md</code><span>四个里程碑、验收映射、测试与上线计划。</span></li>
+          <li><code>07-review-report.md</code><span>多智能体评审、P1 关闭证据、残余 P2 与门禁。</span></li>
+          <li><code>db/migration/ · schema.sql · seed.sql</code><span>PostgreSQL 16 结构基线、Flyway V1–V7、冒烟脚本与角色权限。</span></li>
+          <li><code>GLOSSARY.md · docs/adr/</code><span>领域术语表与 18 条架构决策记录。</span></li>
+        </ul>
+      </section>
+
+      <footer>
+        <span>部门经营管理平台 · 设计总览</span>
+        <span>v1.3 · 2026-12-01 · 内部使用</span>
+      </footer>
+    </main>
+  </div>
+</div>

@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: ops-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ops}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
+  flyway:
+    locations: classpath:db/migration
+    clean-disabled: true
+    validate-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        name: OPS_SESSION
+        http-only: true
+        same-site: lax
+
+ops:
+  checks:
+    enabled: true
+    cron: "0 0 2 * * *"
+  rate-limit:
+    store: redis
+  bootstrap-admin:
+    enabled: ${OPS_BOOTSTRAP_ADMIN_ENABLED:false}
+    username: ${OPS_BOOTSTRAP_ADMIN_USERNAME:admin}
+    password: ${OPS_BOOTSTRAP_ADMIN_PASSWORD:}
+    display-name: ${OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME:系统管理员}

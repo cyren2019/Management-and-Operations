@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:55432/ops_test}
+    username: ${TEST_DB_USER:postgres}
+    password: ${TEST_DB_PASSWORD:postgres}
+  flyway:
+    locations: classpath:db/migration
+  task:
+    scheduling:
+      enabled: false
+
+ops:
+  checks:
+    enabled: false
+  rate-limit:
+    store: memory
