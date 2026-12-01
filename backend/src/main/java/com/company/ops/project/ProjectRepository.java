@@ -197,6 +197,41 @@ public class ProjectRepository {
                         .addValue("createdBy", createdBy));
     }
 
+    public List<ProgressRow> listProgress(long projectId) {
+        return jdbc.query("""
+                select id, period, progress_percent, remark, created_by, created_at
+                from project_progress where project_id = :project
+                order by period desc
+                """, new MapSqlParameterSource("project", projectId), progressMapper());
+    }
+
+    public Optional<ProgressRow> findProgress(long projectId, String period) {
+        return jdbc.query("""
+                select id, period, progress_percent, remark, created_by, created_at
+                from project_progress where project_id = :project and period = :period
+                """, new MapSqlParameterSource().addValue("project", projectId).addValue("period", period),
+                progressMapper()).stream().findFirst();
+    }
+
+    public ProgressRow upsertProgress(long projectId, ProgressRequest request, long userId) {
+        jdbc.update("""
+                insert into project_progress(project_id, period, progress_percent, remark, created_by)
+                values (:project, :period, :percent, :remark, :user)
+                on conflict (project_id, period) do update
+                set progress_percent = excluded.progress_percent,
+                    remark = excluded.remark,
+                    created_by = excluded.created_by,
+                    created_at = now()
+                """, new MapSqlParameterSource()
+                .addValue("project", projectId)
+                .addValue("period", request.period())
+                .addValue("percent", request.progressPercent(), Types.NUMERIC)
+                .addValue("remark", request.remark())
+                .addValue("user", userId));
+        return findProgress(projectId, request.period())
+                .orElseThrow(() -> new IllegalStateException("progress vanished"));
+    }
+
     public List<RelationRow> listRelations(long projectId) {
         return jdbc.query("""
                 select r.id, r.related_project_id, p.project_code, p.project_name,
@@ -212,6 +247,16 @@ public class ProjectRepository {
                         rs.getString("project_name"),
                         rs.getString("relation_type"),
                         rs.getString("description")));
+    }
+
+    private RowMapper<ProgressRow> progressMapper() {
+        return (rs, rowNum) -> new ProgressRow(
+                rs.getLong("id"),
+                rs.getString("period"),
+                rs.getBigDecimal("progress_percent"),
+                rs.getString("remark"),
+                nullableLong(rs, "created_by"),
+                rs.getObject("created_at", OffsetDateTime.class));
     }
 
     private RowMapper<ProjectRow> mapper() {

@@ -177,6 +177,30 @@ public class ProjectService {
         auditService.record("MEMBER_REMOVE", "PROJECT", id, Map.of("userId", userId), null);
     }
 
+    public List<ProgressRow> progress(long id) {
+        requireProject(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.PROJECT);
+        if (!scope.canWriteProject(id)) {
+            throw new NotFoundException("project not found");
+        }
+        return repository.listProgress(id);
+    }
+
+    @Transactional
+    public ProgressRow updateProgress(long id, ProgressRequest request) {
+        ProjectRow project = requireProject(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.PROJECT);
+        scopeGuard.assertWritable(scope, id, null, null);
+        if ("ARCHIVED".equals(project.projectStatus())) {
+            throw new BusinessException("PROJECT_ARCHIVED", "cannot update progress of an archived project");
+        }
+        ProgressRow before = repository.findProgress(id, request.period()).orElse(null);
+        ProgressRow after = repository.upsertProgress(id, request, CurrentUser.id());
+        auditService.record("PROGRESS_UPDATE", "PROJECT_PROGRESS", after.id(),
+                before == null ? null : audit(before), audit(after));
+        return after;
+    }
+
     public List<RelationRow> relations(long id) {
         requireProject(id);
         ScopeContext scope = scopeService.context(CurrentUser.id(), Module.PROJECT);
@@ -212,6 +236,15 @@ public class ProjectService {
         if (!TYPES.contains(type)) {
             throw new BusinessException("INVALID_PROJECT_TYPE", "unknown project type");
         }
+    }
+
+    private Map<String, Object> audit(ProgressRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", row.id());
+        map.put("period", row.period());
+        map.put("progress_percent", row.progressPercent());
+        map.put("remark", row.remark());
+        return map;
     }
 
     private Map<String, Object> audit(ProjectRow row) {

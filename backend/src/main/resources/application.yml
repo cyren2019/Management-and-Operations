@@ -1,6 +1,10 @@
 spring:
   application:
     name: ops-backend
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/ops}
     username: ${DB_USER:postgres}
@@ -30,6 +34,8 @@ ops:
     cron: "0 0 2 * * *"
   rate-limit:
     store: redis
+  attachment:
+    root: ${OPS_ATTACHMENT_ROOT:./data/attachments}
   bootstrap-admin:
     enabled: ${OPS_BOOTSTRAP_ADMIN_ENABLED:false}
     username: ${OPS_BOOTSTRAP_ADMIN_USERNAME:admin}

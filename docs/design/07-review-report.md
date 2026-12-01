@@ -38,8 +38,8 @@
 
 **门禁状态（2026-12-01）**：
 
-- 已关闭：`scope` 模块与写守卫（`backend/scope` + `ScopeResolverIT`）；DB 应用角色、审计脱敏、登录限速（V6 + `AuditSanitizer` + `LoginRateLimiter`）；归档/终止写入守卫（V7 + `WriteGuardIT`）；月度日检接入（`DailyCheckService` + `DailyCheckServiceIT`）；schema 在 PostgreSQL 16 执行验证（V1–V7 + smoke + 30 tests）。
-- 剩余 P2：期间口径 P02/P03/P09/P11/R01/R03/D07 的指标 Mapper SQL；导入主数据撤销的专用删除路径；用户/角色管理、附件、前端。
+- 已关闭：`scope` 模块与写守卫（`backend/scope` + `ScopeResolverIT`）；DB 应用角色、审计脱敏、登录限速（V6 + `AuditSanitizer` + `LoginRateLimiter`）；归档/终止写入守卫（V7 + `WriteGuardIT`）；月度日检接入（`DailyCheckService` + `DailyCheckServiceIT`）；用户/角色管理与会话吊销（`system/` + `SessionAdmin` + `UserAdminIT`）；附件（`attachment/` + `AttachmentApiIT`）；项目进度（`ProjectProgressIT`）；schema 在 PostgreSQL 16 执行验证（V1–V7 + smoke + 40 tests）。
+- 剩余 P2：期间口径 P02/P03/P09/P11/R01/R03/D07 的指标 Mapper SQL；导入主数据撤销的专用删除路径；前端。
 
 ### v1.3 最终门禁（2026-12-01）
 
@@ -49,9 +49,9 @@
 - **P1-7**：新增 `trg_cost_capitalized_duplicate` 与 `v_capitalized_duplicate_expense_check`；采购合同形成资产后，新增非资本化采购成本被阻断（红冲、历史成本、既有记录编辑不受影响）；资产侧新增 `trg_asset_capitalized_guard` 反查。
 - **SQL 静态门禁**：修复检查视图创建顺序（移到所有表之后）、asOf 包装视图列 typmod（显式 `numeric(18,2)` 转换）、资本化触发器过宽、`budget_item/project_contract_relation/depreciation_allocation/asset_usage/cost_allocation` 的 TRUNCATE 缺口；补齐预算明细 UPDATE 双向检查、项目关联 UPDATE 守卫、导入批次直接 APPROVED 插入拦截、VOID 反向约束、SUBMITTED 字段约束、折旧未分摊唯一索引、合同原额变更守卫、项目级视图时点过滤。
 
-**P1 状态：设计层 P1-1 至 P1-10 全部关闭。** M1 后端链路（登录/权限、项目、合同、往来单位、字典、审计/审批）已完成；剩余为期间指标 Mapper、导入主数据撤销路径、用户/角色管理、附件与前端。
+**P1 状态：设计层 P1-1 至 P1-10 全部关闭。** M1 后端链路（登录/权限/会话、用户与角色、项目与进度、合同、往来单位、字典、附件、审计/审批）已完成；剩余为期间指标 Mapper、导入主数据撤销路径与前端。
 
-**数据库与门禁验证（2026-12-01）**：在临时 `postgres:16-alpine` 上，`schema.sql` + `seed.sql` 执行通过；随后拆为 Flyway `V1–V7`，在全新数据库按序执行通过；[smoke.sql](../../db/tests/smoke.sql) 覆盖合同激活、变更/预算/收入审批、结算、成本/收付款、折旧、应收应付、asOf、红冲、禁删/TRUNCATE、资本化重复费用等场景，全部通过。`backend/run-tests.ps1` 在真实 PostgreSQL 上跑 30 个测试，覆盖 scope 矩阵、登录/CSRF、项目/合同/往来单位 API、变更审批与自审拒绝、审计脱敏、登录限速、归档/终止写入守卫与日检，全部通过。
+**数据库与门禁验证（2026-12-01）**：在临时 `postgres:16-alpine` 上，`schema.sql` + `seed.sql` 执行通过；随后拆为 Flyway `V1–V7`，在全新数据库按序执行通过；[smoke.sql](../../db/tests/smoke.sql) 覆盖合同激活、变更/预算/收入审批、结算、成本/收付款、折旧、应收应付、asOf、红冲、禁删/TRUNCATE、资本化重复费用等场景，全部通过。`backend/run-tests.ps1` 在真实 PostgreSQL 上跑 40 个测试，覆盖 scope 矩阵、登录/CSRF/会话与强制下线、用户与角色管理、项目/项目进度/合同/往来单位 API、附件上传下载去重软删、变更审批与自审拒绝、审计脱敏、登录限速、归档/终止写入守卫与日检，全部通过。
 
 结论：**可进入 M1 准备；M1 开工前必须完成上述第 1、2、7 项验证。**
 

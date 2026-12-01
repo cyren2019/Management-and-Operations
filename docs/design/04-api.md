@@ -302,7 +302,7 @@
 | POST | `/imports/{id}/confirm` | 确认写入（逐行事务，CAS 状态迁移） | `import.execute` |
 | POST | `/imports/{id}/revoke` | 撤销批次：整批 VOID/红冲，不物理删除；需无下游引用 | `import.revoke` |
 
-支持的 `bizType`：`PROJECT`、`CONTRACT`、`CONTRACT_CHANGE`、`BUDGET`、`COST`、`REVENUE`、`CASH`、`SETTLEMENT`、`ASSET`、`COUNTERPARTY`。`opening=true` 仅允许 `BUDGET/COST/REVENUE/CASH/ASSET/COUNTERPARTY`。
+导入 `bizType`：`PROJECT`、`CONTRACT`、`CONTRACT_CHANGE`、`BUDGET`、`COST`、`REVENUE`、`CASH`、`SETTLEMENT`、`ASSET`、`COUNTERPARTY`。`opening=true` 仅允许 `BUDGET/COST/REVENUE/CASH/ASSET/COUNTERPARTY`。
 
 导入确认时按 `bizType → 目标模块写权限` 逐类校验（例如 `CONTRACT → contract.create`、`ASSET → asset.edit`）；`import.execute` 不是万能写权限。每个写入对象登记到 `import_object_ledger`，撤销按台账执行。
 
@@ -327,6 +327,7 @@
 - 所有状态迁移接口要求请求体带 `expectedStatus`，与当前状态不符返回 `409 INVALID_TRANSITION`，避免双击/重放。
 - 审核接口使用 CAS：`UPDATE ... WHERE id=? AND status='SUBMITTED'`，0 行返回 409；重复审核不重复写审计。
 - 导入 `confirm` 与 `revoke` 以批次状态机 + CAS 保证幂等；撤销是整批 VOID/红冲，不是物理删除。
-- 附件上传使用内容 SHA-256 去重；同一业务对象重复文件返回已有记录。
+- 附件上传使用内容 SHA-256 去重；同一业务对象重复文件返回已有记录（`200`），新记录返回 `201`。物理文件按内容哈希存于 `ops.attachment.root/blobs/xx/yy/<hash>`，`storage_key` 只是每条记录的逻辑键，因此同一文件可挂到多个业务对象。删除为软删（`deleted_at`），文件不立即回收。
+- M1 支持的附件目标：`PROJECT`、`CONTRACT`、`CONTRACT_CHANGE`；其余 `bizType` 在其模块落地前返回 `400 UNSUPPORTED_BIZ_TYPE`。上传需 `attachment.upload` + 目标模块编辑权限；查看/下载需目标模块查看权限；写路径校验数据范围，越权 404。
 - 红冲/退款：金额为负数的流水必须带 `reversalOfId` 或 `reason`；同一原记录不得被重复全额冲销。
 - 余额类接口支持 `asOf`；流量类按 `periodStart/periodEnd`。

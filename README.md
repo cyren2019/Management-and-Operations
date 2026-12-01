@@ -24,6 +24,6 @@
 - [db/seed.sql](db/seed.sql)：部门、角色、权限目录、字典、编号规则
 - [db/migration/](db/migration/README.md)：Flyway V1–V7 可执行迁移
 - [db/tests/smoke.sql](db/tests/smoke.sql)：视图、状态机、asOf、红冲、禁删与资本化守卫的冒烟脚本
-- [backend/](backend/README.md)：门禁实现（scope、审计脱敏、登录限速、日检、V6/V7 写入守卫）
+- [backend/](backend/README.md)：M1 后端（scope、认证/会话、用户与角色、项目与进度、合同、附件、审计脱敏、登录限速、日检、V6/V7 写入守卫）
 
-> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V7 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已落地：登录/CSRF/权限点、scope 读写守卫、项目、合同（关联/变更审批）、往来单位、字典、审计与审批记录；30 个后端测试全部通过。剩余：用户管理、附件、期间指标 Mapper、导入主数据撤销路径、前端。详见 [评审报告](docs/design/07-review-report.md) 与 [backend/README.md](backend/README.md)。
+> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V7 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（关联/变更审批）、往来单位、附件、字典、审计与审批记录；40 个后端测试全部通过。剩余：期间指标 Mapper、导入主数据撤销路径、前端。详见 [评审报告](docs/design/07-review-report.md) 与 [backend/README.md](backend/README.md)。

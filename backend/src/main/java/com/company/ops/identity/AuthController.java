@@ -36,17 +36,20 @@ public class AuthController {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwordEncoder;
     private final LoginRateLimiter rateLimiter;
+    private final SessionAdmin sessionAdmin;
 
     public AuthController(AuthenticationManager authenticationManager,
                           SecurityContextRepository securityContextRepository,
                           JdbcTemplate jdbc,
                           PasswordEncoder passwordEncoder,
-                          LoginRateLimiter rateLimiter) {
+                          LoginRateLimiter rateLimiter,
+                          SessionAdmin sessionAdmin) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.jdbc = jdbc;
         this.passwordEncoder = passwordEncoder;
         this.rateLimiter = rateLimiter;
+        this.sessionAdmin = sessionAdmin;
     }
 
     @GetMapping("/csrf")
@@ -69,7 +72,7 @@ public class AuthController {
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
             securityContextRepository.saveContext(context, servletRequest, servletResponse);
-            servletRequest.getSession(true);
+            sessionAdmin.register(servletRequest, principal);
 
             rateLimiter.onSuccess(request.username(), ip);
             jdbc.update("update app_user set failed_login_count = 0, locked_until = null, " +

@@ -36,7 +36,14 @@ public class AuditSanitizer {
                     "contactphone", "contact_name", "contactname", "address"),
             "PROJECT", Set.of("id", "project_code", "projectcode", "project_name",
                     "projectname", "project_type", "projecttype", "project_status",
-                    "projectstatus", "manager_id", "managerid")
+                    "projectstatus", "manager_id", "managerid"),
+            "PROJECT_PROGRESS", Set.of("id", "period", "progress_percent", "progresspercent",
+                    "remark", "project_id", "projectid"),
+            "ROLE", Set.of("id", "code", "name", "permissions"),
+            "ATTACHMENT", Set.of("id", "biz_type", "biztype", "biz_id", "bizid", "file_name",
+                    "filename", "content_type", "contenttype", "content_hash", "contenthash",
+                    "size_bytes", "sizebytes", "uploaded_by", "uploadedby", "deleted_at",
+                    "deletedat")
     );
 
     public Map<String, Object> sanitize(String entity, Map<String, Object> data) {

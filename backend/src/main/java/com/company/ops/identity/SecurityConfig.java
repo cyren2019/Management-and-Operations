@@ -83,6 +83,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session
                         .sessionFixation(fixation -> fixation.migrateSession())
                         .maximumSessions(3)
+                        .expiredSessionStrategy(event -> writeError(event.getResponse(),
+                                HttpStatus.UNAUTHORIZED, "Session Expired", "SESSION_EXPIRED"))
                         .sessionRegistry(sessionRegistry))
                 .securityContext(context -> context.securityContextRepository(securityContextRepository))
                 .exceptionHandling(exceptions -> exceptions

@@ -33,7 +33,7 @@
    - `asOf` 历史余额与“asOf 后作废”的还原；
    - 直接插入 APPROVED、删除成本、改已确认收入、TRUNCATE 预算明细、删除最后一条项目关联、有变更后改合同原额、资产形成后再录非资本化采购成本等预期失败场景。
 
-后端集成测试（`backend/run-tests.ps1`）会启动临时 PostgreSQL，由 Flyway 执行 V1–V7，再跑 scope、登录/CSRF、项目/合同/往来单位 API、审计、限速、写入守卫与日检测试；最近一次 30 tests, 0 failures / 0 errors。
+后端集成测试（`backend/run-tests.ps1`）会启动临时 PostgreSQL，由 Flyway 执行 V1–V7，再跑 scope、登录/CSRF/会话、用户与角色、项目/进度/合同/往来单位/附件 API、审计、限速、写入守卫与日检测试；最近一次 40 tests, 0 failures / 0 errors。
 
 ## 本地执行
 

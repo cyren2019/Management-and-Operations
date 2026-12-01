@@ -76,6 +76,19 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/progress")
+    @PreAuthorize("hasAuthority('project.view')")
+    public List<ProgressRow> progress(@PathVariable long id) {
+        return service.progress(id);
+    }
+
+    @PostMapping("/{id}/progress")
+    @PreAuthorize("hasAuthority('project.progress')")
+    public ProgressRow updateProgress(@PathVariable long id,
+                                      @Valid @RequestBody ProgressRequest request) {
+        return service.updateProgress(id, request);
+    }
+
     @GetMapping("/{id}/relations")
     @PreAuthorize("hasAuthority('project.view')")
     public List<RelationRow> relations(@PathVariable long id) {
