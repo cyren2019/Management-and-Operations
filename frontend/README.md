@@ -35,10 +35,11 @@ npm run preview    # http://localhost:8089
 | `/dashboard` | 经营驾驶舱（台账概览） | `dashboard.view` |
 | `/projects`、`/projects/:id` | 项目列表、详情（基本信息 / 成员关系 / 进度 / 关联合同 / 文件） | `project.view` |
 | `/contracts`、`/contracts/:id` | 合同列表、详情（基本信息 / 项目分配 / 变更审批 / 文件） | `contract.view` |
+| `/relations` | 项目-合同关联图谱（筛选、聚焦、节点/边抽屉） | `project.view` + `contract.view` + `contract.graph` |
 | `/system/users` | 用户管理、重置密码、强制下线、会话查看 | `system.user` |
 | `/system/roles` | 角色权限矩阵 | `system.user` |
 | `/system/counterparties` | 往来单位 | `contract.view` |
-| `/system/dictionaries` | 数据字典（只读） | 登录 |
+| `/system/dictionaries` | 数据字典与编号规则（只读） | 登录 |
 
 导航按权限码过滤；写按钮按 `project.create/update`、`contract.create/update/change`、`approve.contract_change`、`system.user` 等权限隐藏。数据范围由后端 `ScopeContext` 决定，越权对象在页面上表现为 404。
 

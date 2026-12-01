@@ -51,6 +51,15 @@ const router = createRouter({
       meta: { title: '合同详情', permission: 'contract.view' },
     },
     {
+      path: '/relations',
+      name: 'relations',
+      component: () => import('./views/RelationGraphView.vue'),
+      meta: {
+        title: '关联图谱',
+        permissions: ['project.view', 'contract.view', 'contract.graph'],
+      },
+    },
+    {
       path: '/system/users',
       name: 'users',
       component: () => import('./views/UsersView.vue'),
@@ -92,8 +101,11 @@ router.beforeEach(async (to) => {
   if (auth.user.mustChangePassword && to.name !== 'change-password') {
     return { name: 'change-password' }
   }
-  const permission = to.meta.permission as string | undefined
-  if (permission && !auth.user.permissions.includes(permission)) {
+  const required = (
+    (to.meta.permissions as string[] | undefined) ??
+    (to.meta.permission ? [to.meta.permission as string] : [])
+  )
+  if (required.some((permission) => !auth.user!.permissions.includes(permission))) {
     return { name: 'dashboard' }
   }
   return true

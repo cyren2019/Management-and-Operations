@@ -53,6 +53,11 @@ const loading = ref(true)
 const error = ref('')
 const tab = ref(String(route.query.tab ?? 'basic'))
 
+function openGraph() {
+  if (!project.value) return
+  void router.push({ path: '/relations', query: { projectId: String(project.value.id) } })
+}
+
 const showEdit = ref(false)
 const showStatus = ref(false)
 const statusTarget = ref('')
@@ -341,6 +346,14 @@ async function reloadAfterEdit() {
             @click="openStatus(target)"
           >
             {{ actionName(target) }}
+          </button>
+          <button
+            v-if="can('contract.view') && can('contract.graph')"
+            class="btn"
+            type="button"
+            @click="openGraph"
+          >
+            查看关联图
           </button>
           <button
             v-if="can('project.update')"

@@ -6,6 +6,7 @@ import type {
   ContractProject,
   Counterparty,
   DictItem,
+  GraphView,
   Me,
   Member,
   NumberRule,
@@ -150,4 +151,22 @@ export const dictionaryApi = {
 
 export const numberRuleApi = {
   list: () => http.get<NumberRule[]>('/number-rules'),
+}
+
+export interface GraphQuery {
+  keyword?: string
+  projectType?: string
+  projectStatus?: string
+  contractType?: string
+  contractDirection?: string
+  relationType?: string
+  managerId?: number | null
+  ownerId?: number | null
+  projectId?: number | null
+  contractId?: number | null
+  includeIsolated?: boolean
+}
+
+export const relationApi = {
+  graph: (params: GraphQuery) => http.get<GraphView>('/relations/graph' + query({ ...params })),
 }

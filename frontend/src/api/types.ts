@@ -226,6 +226,36 @@ export interface NumberRule {
   enabled: boolean
 }
 
+export interface GraphNode {
+  id: string
+  kind: 'PROJECT' | 'CONTRACT'
+  bizId: number
+  code: string
+  name: string
+  subType: string
+  status: string
+  direction: string | null
+  amount: number | string | null
+}
+
+export interface GraphEdge {
+  id: string
+  relationId: number
+  source: string
+  target: string
+  relationType: string
+  allocatedAmount: number | string | null
+  allocatedRatio: number | string | null
+  contractAmount: number | string
+  weight: number | string
+}
+
+export interface GraphView {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  truncated: boolean
+}
+
 export interface FieldError {
   field: string
   message: string

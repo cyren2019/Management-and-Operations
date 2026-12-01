@@ -25,6 +25,11 @@ const groups = computed(() =>
       items: [
         { to: '/projects', text: '项目管理', show: can('project.view') },
         { to: '/contracts', text: '合同管理', show: can('contract.view') },
+        {
+          to: '/relations',
+          text: '关联图谱',
+          show: can('project.view') && can('contract.view') && can('contract.graph'),
+        },
       ],
     },
     {

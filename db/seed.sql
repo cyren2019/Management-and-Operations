@@ -301,5 +301,6 @@ insert into number_rule (biz_type, prefix, date_pattern, seq_width) values
     ('ASSET',          'ZC', 'YYYY',     4),
     ('RD_DELIVERABLE', 'CG', 'YYYY',     4),
     ('ALLOCATION',     'FT', 'YYYY',     4),
-    ('IMPORT',         'DR', 'YYYYMMDD', 4)
+    ('IMPORT',         'DR', 'YYYYMMDD', 4),
+    ('COUNTERPARTY',   'WL', 'YYYY',     4)
 on conflict (biz_type) do nothing;

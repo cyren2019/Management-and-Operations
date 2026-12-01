@@ -79,10 +79,12 @@
 | GET | `/dictionaries` | `types=COST_CATEGORY,PROJECT_SOURCE,...` | 登录 |
 | POST | `/dictionaries` | 新增字典项 | `system.dict` |
 | PUT | `/dictionaries/{id}` | 编辑/启用停用 | `system.dict` |
-| GET | `/number-rules` | 编号规则列表 | `system.dict` |
-| PUT | `/number-rules/{bizType}` | 修改前缀/位数 | `system.dict` |
+| GET | `/number-rules` | 编号规则列表（只读） | 登录 |
+| PUT | `/number-rules/{bizType}` | 修改前缀/位数（后续迭代） | `system.dict` |
 | GET | `/annual-targets/{year}` | 年度经营目标 | `dashboard.view` |
 | PUT | `/annual-targets/{year}` | 维护目标 | `system.target` |
+
+往来单位编码由服务端按 `COUNTERPARTY` 编号规则生成（`WL` + 年份 + 4 位流水），请求体不接收 `code`，更新路径也不能修改编码。项目（`XM`）与合同（`HT`）同样由服务端自动编码。
 
 ## 4. 项目
 
@@ -146,28 +148,38 @@
 
 合同请求字段（v1.1）：`contractType`、`contractDirection`、`customerId`（收入合同必填）、`supplierId`（支出合同必填）、`originalAmount`、`taxStatus`、`ownerId` 等。`customerId` 与 `supplierId` 不得同时存在。
 
-## 6. 合同关系图谱
+## 6. 关联图谱
 
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
-| GET | `/graph/contracts/{id}` | `depth=1\|2`、`types=`、`includeAmounts=true`；返回 `nodes/edges/truncated` | `contract.graph` |
-| GET | `/graph/projects/{id}` | 以项目为根展开合同与往来单位 | `contract.graph` |
+| GET | `/relations/graph` | 项目-合同全局关联图；返回 `nodes/edges/truncated` | `project.view` + `contract.view` + `contract.graph` |
+
+查询参数：`keyword`、`projectType`、`projectStatus`、`contractType`、`contractDirection`、`relationType`、`managerId`、`ownerId`、`projectId`、`contractId`、`includeIsolated`（默认 `false`）。节点上限 200、边上限 500，超出时 `truncated=true`；节点与边均按数据范围过滤。
 
 节点结构：
 
 ```json
 {
-  "id": "contract:123",
-  "type": "CONTRACT",
-  "label": "XX 系统建设合同",
-  "subtype": "SALES",
-  "amount": "1000000.00",
+  "id": "CONTRACT:123",
+  "kind": "CONTRACT",
+  "bizId": 123,
+  "code": "HT20260001",
+  "name": "XX 系统建设合同",
+  "subType": "SALES",
   "status": "ACTIVE",
-  "bizId": 123
+  "direction": "IN",
+  "amount": "1000000.00"
 }
 ```
 
-边结构：`{source, target, relationType, amount, settledAmount, paidAmount, label}`。
+边结构：`{id, relationId, source, target, relationType, allocatedAmount, allocatedRatio, contractAmount, weight}`；`weight` 为分配金额，未填金额时按 `allocatedRatio × contractAmount` 折算。
+
+以下合同中心/项目中心图谱接口为后续迭代规划，当前未实现：
+
+| 方法 | 路径 | 说明 | 权限 |
+|---|---|---|---|
+| GET | `/graph/contracts/{id}` | `depth=1\|2`、`types=`、`includeAmounts=true` | `contract.graph` |
+| GET | `/graph/projects/{id}` | 以项目为根展开合同与往来单位 | `contract.graph` |
 
 ## 7. 预算
 

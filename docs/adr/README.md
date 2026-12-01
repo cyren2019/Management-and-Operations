@@ -20,3 +20,5 @@
 | [0016](0016-depreciation-single-source.md) | 折旧以折旧记录为唯一源，指标层计入成本 | accepted |
 | [0017](0017-scope-through-all-read-paths.md) | 数据范围贯穿所有读取出口与指标缓存 | accepted |
 | [0018](0018-contract-settlement-entity.md) | 合同结算单独立实体，已结算金额以结算记录为准 | accepted |
+| [0019](0019-project-contract-graph-as-g6-network.md) | 项目-合同关联图谱采用 G6 网络图，独立页面呈现 | accepted |
+| [0020](0020-counterparty-auto-code-with-legacy-codes.md) | 往来单位统一自动编码，与历史手工编码并存 | accepted |
