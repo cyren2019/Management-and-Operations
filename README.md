@@ -25,5 +25,6 @@
 - [db/migration/](db/migration/README.md)：Flyway V1–V7 可执行迁移
 - [db/tests/smoke.sql](db/tests/smoke.sql)：视图、状态机、asOf、红冲、禁删与资本化守卫的冒烟脚本
 - [backend/](backend/README.md)：M1 后端（scope、认证/会话、用户与角色、项目与进度、合同、附件、审计脱敏、登录限速、日检、V6/V7 写入守卫）
+- [frontend/](frontend/README.md)：Vue 3 + Vite 前端（登录/改密、驾驶舱台账概览、项目与进度、合同与变更、往来单位、附件、用户与角色、字典）
 
-> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V7 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（关联/变更审批）、往来单位、附件、字典、审计与审批记录；40 个后端测试全部通过。剩余：期间指标 Mapper、导入主数据撤销路径、前端。详见 [评审报告](docs/design/07-review-report.md) 与 [backend/README.md](backend/README.md)。
+> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V7 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（关联/变更审批）、往来单位、附件、字典、审计与审批记录；40 个后端测试全部通过。Vue 3 前端已落地，生产构建通过，并在临时 PostgreSQL + 后端 jar 上完成登录/强制改密、项目创建与进度、合同创建/关联/生效/变更提交、客户与附件的端到端验证。剩余：期间指标 Mapper、导入主数据撤销路径，以及成本/资金/研发/资产/经营分析页面。详见 [评审报告](docs/design/07-review-report.md)、[backend/README.md](backend/README.md) 与 [frontend/README.md](frontend/README.md)。

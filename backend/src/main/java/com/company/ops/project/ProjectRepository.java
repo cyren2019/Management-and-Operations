@@ -197,6 +197,33 @@ public class ProjectRepository {
                         .addValue("createdBy", createdBy));
     }
 
+    public List<ProjectContractRow> listContracts(long projectId) {
+        return jdbc.query("""
+                select c.id, c.contract_code, c.contract_name, c.contract_type,
+                       c.contract_direction, c.contract_status, v.current_amount,
+                       r.relation_type, r.allocated_amount, r.allocated_ratio,
+                       r.allocation_method, r.description
+                from project_contract_relation r
+                join contract c on c.id = r.contract_id
+                join v_contract_current_amount v on v.contract_id = c.id
+                where r.project_id = :project
+                order by r.created_at
+                """, new MapSqlParameterSource("project", projectId),
+                (rs, rowNum) -> new ProjectContractRow(
+                        rs.getLong("id"),
+                        rs.getString("contract_code"),
+                        rs.getString("contract_name"),
+                        rs.getString("contract_type"),
+                        rs.getString("contract_direction"),
+                        rs.getString("contract_status"),
+                        rs.getBigDecimal("current_amount"),
+                        rs.getString("relation_type"),
+                        rs.getBigDecimal("allocated_amount"),
+                        rs.getBigDecimal("allocated_ratio"),
+                        rs.getString("allocation_method"),
+                        rs.getString("description")));
+    }
+
     public List<ProgressRow> listProgress(long projectId) {
         return jdbc.query("""
                 select id, period, progress_percent, remark, created_by, created_at

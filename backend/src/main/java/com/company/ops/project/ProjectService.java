@@ -177,6 +177,18 @@ public class ProjectService {
         auditService.record("MEMBER_REMOVE", "PROJECT", id, Map.of("userId", userId), null);
     }
 
+    public List<ProjectContractRow> contracts(long id) {
+        requireProject(id);
+        ScopeContext projectScope = scopeService.context(CurrentUser.id(), Module.PROJECT);
+        if (!projectScope.canWriteProject(id)) {
+            throw new NotFoundException("project not found");
+        }
+        ScopeContext contractScope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        return repository.listContracts(id).stream()
+                .filter(row -> contractScope.canWriteContract(row.contractId()))
+                .toList();
+    }
+
     public List<ProgressRow> progress(long id) {
         requireProject(id);
         ScopeContext scope = scopeService.context(CurrentUser.id(), Module.PROJECT);

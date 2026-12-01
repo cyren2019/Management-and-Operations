@@ -24,6 +24,7 @@ public record ContractRow(
         OffsetDateTime terminatedAt,
         Long terminatedBy,
         String terminateReason,
+        String remark,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
         long version) {

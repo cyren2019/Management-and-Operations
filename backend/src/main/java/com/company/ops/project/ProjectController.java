@@ -76,6 +76,12 @@ public class ProjectController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/contracts")
+    @PreAuthorize("hasAuthority('contract.view')")
+    public List<ProjectContractRow> contracts(@PathVariable long id) {
+        return service.contracts(id);
+    }
+
     @GetMapping("/{id}/progress")
     @PreAuthorize("hasAuthority('project.view')")
     public List<ProgressRow> progress(@PathVariable long id) {

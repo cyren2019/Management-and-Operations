@@ -1,6 +1,12 @@
 # Build output
 backend/target/
+frontend/dist/
+frontend/node_modules/
 *.class
+
+# Local verification artifacts
+.playwright-mcp/
+shots/
 
 # Runtime data (attachment blobs, exports)
 backend/data/

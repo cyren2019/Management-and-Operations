@@ -49,6 +49,13 @@ class ContractApiIT extends IntegrationTestBase {
                                 "allocatedAmount", new BigDecimal("100.00")))))
                 .andExpect(status().isNoContent());
 
+        mockMvc.perform(get("/api/projects/" + project + "/contracts").with(user(pm)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].contractId").value(contractId));
+        mockMvc.perform(get("/api/projects/" + project + "/contracts").with(user(otherPm)))
+                .andExpect(status().isNotFound());
+
         MvcResult activated = mockMvc.perform(post("/api/contracts/" + contractId + "/status")
                         .with(user(business)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)

@@ -327,6 +327,7 @@ public class ContractRepository {
                 rs.getObject("terminated_at", OffsetDateTime.class),
                 nullableLong(rs, "terminated_by"),
                 rs.getString("terminate_reason"),
+                rs.getString("remark"),
                 rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("updated_at", OffsetDateTime.class),
                 rs.getLong("version"));

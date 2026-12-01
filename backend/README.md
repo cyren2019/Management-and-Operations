@@ -36,7 +36,7 @@ cd backend
 |---|---|
 | 认证 | `GET /api/auth/csrf`、`POST /api/auth/login`、`GET /api/auth/me`、`POST /api/auth/logout`、`POST /api/auth/change-password` |
 | 用户/角色 | `GET/POST /api/users`、`GET/PUT /api/users/{id}`、`POST /api/users/{id}/reset-password`、`POST /api/users/{id}/force-logout`、`GET /api/users/{id}/sessions`、`GET /api/users/lookup`、`GET /api/roles`、`PUT /api/roles/{id}/permissions`、`GET /api/permissions` |
-| 项目 | `GET/POST /api/projects`、`GET/PUT /api/projects/{id}`、`POST /api/projects/{id}/status`、成员、项目关系、`GET/POST /api/projects/{id}/progress` |
+| 项目 | `GET/POST /api/projects`、`GET/PUT /api/projects/{id}`、`POST /api/projects/{id}/status`、成员、项目关系、关联合同、`GET/POST /api/projects/{id}/progress` |
 | 合同 | `GET/POST /api/contracts`、`GET/PUT /api/contracts/{id}`、状态、项目关联、变更创建/提交/审核/驳回 |
 | 往来单位 | `GET/POST /api/counterparties`、`GET/PUT /api/counterparties/{id}`、启用/停用 |
 | 附件 | `POST /api/attachments`（multipart）、`GET /api/attachments`、`GET /api/attachments/{id}/download`、`DELETE /api/attachments/{id}`；支持 `PROJECT`/`CONTRACT`/`CONTRACT_CHANGE` |
