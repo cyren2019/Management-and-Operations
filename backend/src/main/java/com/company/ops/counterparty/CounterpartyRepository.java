@@ -52,24 +52,30 @@ public class CounterpartyRepository {
                 new MapSqlParameterSource("id", id), mapper()).stream().findFirst();
     }
 
-    public long insert(CounterpartyRequest request, long userId) {
+    public long insert(CounterpartyRequest request, String code, long userId) {
         return jdbc.queryForObject("""
                 insert into counterparty(code, name, short_name, is_customer, is_supplier,
                     contact_name, contact_phone, email, address, tax_no, remark, created_by)
                 values (:code, :name, :shortName, :customer, :supplier, :contactName, :contactPhone,
                     :email, :address, :taxNo, :remark, :user)
                 returning id
-                """, params(request).addValue("user", userId), Long.class);
+                """, params(request).addValue("code", code).addValue("user", userId), Long.class);
     }
 
     public int update(long id, CounterpartyRequest request, long version) {
         return jdbc.update("""
-                update counterparty set code = :code, name = :name, short_name = :shortName,
+                update counterparty set name = :name, short_name = :shortName,
                     is_customer = :customer, is_supplier = :supplier, contact_name = :contactName,
                     contact_phone = :contactPhone, email = :email, address = :address, tax_no = :taxNo,
                     remark = :remark, updated_at = now(), version = version + 1
                 where id = :id and version = :version
                 """, params(request).addValue("id", id).addValue("version", version));
+    }
+
+    public boolean codeExists(String code) {
+        Long count = jdbc.queryForObject("select count(*) from counterparty where code = :code",
+                new MapSqlParameterSource("code", code), Long.class);
+        return count != null && count > 0;
     }
 
     public int updateStatus(long id, String status, long version) {
@@ -81,7 +87,6 @@ public class CounterpartyRepository {
 
     private MapSqlParameterSource params(CounterpartyRequest request) {
         return new MapSqlParameterSource()
-                .addValue("code", request.code())
                 .addValue("name", request.name())
                 .addValue("shortName", request.shortName())
                 .addValue("customer", request.customer())

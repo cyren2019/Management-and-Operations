@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { dictionaryApi } from '../api'
-import type { DictItem } from '../api/types'
+import { dictionaryApi, numberRuleApi } from '../api'
+import type { DictItem, NumberRule } from '../api/types'
 import { toast } from '../stores/toast'
 
 const items = ref<DictItem[]>([])
+const rules = ref<NumberRule[]>([])
 const loading = ref(true)
 const error = ref('')
 
@@ -16,6 +17,26 @@ const TYPE_NAMES: Record<string, string> = {
   DELIVERABLE_TYPE: '研发成果类型',
   RD_MATURITY: '研发成熟度',
   PAYMENT_METHOD: '收付款方式',
+}
+
+const BIZ_TYPE_NAMES: Record<string, string> = {
+  PROJECT: '项目',
+  CONTRACT: '合同',
+  SETTLEMENT: '合同结算',
+  COST: '成本',
+  REVENUE: '收入确认',
+  CASH: '资金流水',
+  ASSET: '资产',
+  RD_DELIVERABLE: '研发成果',
+  ALLOCATION: '成本分摊',
+  IMPORT: '导入批次',
+  COUNTERPARTY: '往来单位',
+}
+
+const DATE_PATTERN_NAMES: Record<string, string> = {
+  YYYY: '年',
+  YYYYMM: '年月',
+  YYYYMMDD: '年月日',
 }
 
 const groups = computed(() => {
@@ -38,7 +59,9 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    items.value = await dictionaryApi.list()
+    const [dictItems, ruleItems] = await Promise.all([dictionaryApi.list(), numberRuleApi.list()])
+    items.value = dictItems
+    rules.value = ruleItems
   } catch (e) {
     error.value = e instanceof Error ? e.message : '字典加载失败'
     toast(error.value, 'error')
@@ -55,7 +78,7 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1>数据字典</h1>
-        <p class="page-sub">下拉选项与分类口径的统一定义。M1 仅提供只读查询，维护入口随后续模块开放。</p>
+        <p class="page-sub">下拉选项、分类口径与编号规则的统一定义。当前仅提供只读查询，维护入口随后续模块开放。</p>
       </div>
     </div>
 
@@ -93,6 +116,38 @@ onMounted(load)
         </div>
       </section>
     </div>
+
+    <section v-if="!loading && !error" class="card" style="margin-top: 14px">
+      <div class="card-head">
+        <div class="card-title">编号规则（只读）</div>
+        <div class="card-hint">编码在新增时由服务端自动生成；规则修改只影响之后的新编号。</div>
+      </div>
+      <div class="table-wrap">
+        <table class="data" style="min-width: 560px">
+          <thead>
+            <tr>
+              <th>业务类型</th>
+              <th>前缀</th>
+              <th>期间格式</th>
+              <th class="num">流水位数</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="rule in rules" :key="rule.bizType">
+              <td>
+                <div class="cell-main">{{ BIZ_TYPE_NAMES[rule.bizType] ?? rule.bizType }}</div>
+                <div class="cell-sub mono">{{ rule.bizType }}</div>
+              </td>
+              <td class="mono">{{ rule.prefix }}</td>
+              <td>{{ DATE_PATTERN_NAMES[rule.datePattern] ?? rule.datePattern }}</td>
+              <td class="num">{{ rule.seqWidth }}</td>
+              <td>{{ rule.enabled ? '启用' : '停用' }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </div>
 </template>
 

@@ -28,7 +28,6 @@ const statusTarget = ref<Counterparty | null>(null)
 const statusBusy = ref(false)
 
 const form = reactive({
-  code: '',
   name: '',
   shortName: '',
   customer: true,
@@ -73,7 +72,6 @@ function goPage(next: number) {
 
 function openCreate() {
   editing.value = null
-  form.code = ''
   form.name = ''
   form.shortName = ''
   form.customer = true
@@ -90,7 +88,6 @@ function openCreate() {
 
 function openEdit(row: Counterparty) {
   editing.value = row
-  form.code = row.code
   form.name = row.name
   form.shortName = row.shortName ?? ''
   form.customer = row.customer
@@ -107,8 +104,8 @@ function openEdit(row: Counterparty) {
 
 async function save() {
   formError.value = ''
-  if (!form.code.trim() || !form.name.trim()) {
-    formError.value = '编码与名称必填'
+  if (!form.name.trim()) {
+    formError.value = '名称必填'
     return
   }
   if (!form.customer && !form.supplier) {
@@ -117,7 +114,6 @@ async function save() {
   }
   saving.value = true
   const body = {
-    code: form.code.trim(),
     name: form.name.trim(),
     shortName: form.shortName || null,
     customer: form.customer,
@@ -279,7 +275,8 @@ onMounted(load)
       <div class="form-grid">
         <div class="field">
           <label>编码</label>
-          <input v-model="form.code" class="input" maxlength="32" :disabled="!!editing" />
+          <div v-if="editing" class="input mono code-readonly">{{ editing.code }}</div>
+          <div v-else class="input code-readonly">保存后自动生成（WL + 年份 + 流水号）</div>
         </div>
         <div class="field">
           <label>名称</label>
@@ -351,3 +348,13 @@ onMounted(load)
     </Modal>
   </div>
 </template>
+
+<style scoped>
+.code-readonly {
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  background: var(--canvas);
+  cursor: default;
+}
+</style>

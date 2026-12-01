@@ -8,6 +8,7 @@ import type {
   DictItem,
   Me,
   Member,
+  NumberRule,
   PageResult,
   Permission,
   Project,
@@ -145,4 +146,8 @@ export const roleApi = {
 
 export const dictionaryApi = {
   list: (types?: string[]) => http.get<DictItem[]>('/dictionaries' + query({ types: types?.join(',') })),
+}
+
+export const numberRuleApi = {
+  list: () => http.get<NumberRule[]>('/number-rules'),
 }

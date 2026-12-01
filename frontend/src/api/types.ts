@@ -218,6 +218,14 @@ export interface DictItem {
   sortNo: number
 }
 
+export interface NumberRule {
+  bizType: string
+  prefix: string
+  datePattern: string
+  seqWidth: number
+  enabled: boolean
+}
+
 export interface FieldError {
   field: string
   message: string
