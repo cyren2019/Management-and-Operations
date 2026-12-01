@@ -1,0 +1,23 @@
+# Build output
+backend/target/
+*.class
+
+# Runtime data (attachment blobs, exports)
+backend/data/
+data/
+*.log
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local tool settings
+.claude/settings.local.json
