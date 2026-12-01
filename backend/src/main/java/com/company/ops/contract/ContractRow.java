@@ -27,5 +27,6 @@ public record ContractRow(
         String remark,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt,
-        long version) {
+        long version,
+        boolean unlinkedOutsource) {
 }

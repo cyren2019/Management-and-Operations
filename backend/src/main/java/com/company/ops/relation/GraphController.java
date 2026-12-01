@@ -17,21 +17,13 @@ public class GraphController {
     }
 
     @GetMapping("/graph")
-    @PreAuthorize("hasAuthority('contract.graph') and hasAuthority('project.view')" +
-            " and hasAuthority('contract.view')")
+    @PreAuthorize("hasAuthority('contract.graph') and hasAuthority('contract.view')")
     public GraphView graph(@RequestParam(required = false) String keyword,
-                           @RequestParam(required = false) String projectType,
-                           @RequestParam(required = false) String projectStatus,
-                           @RequestParam(required = false) String contractType,
-                           @RequestParam(required = false) String contractDirection,
-                           @RequestParam(required = false) String relationType,
-                           @RequestParam(required = false) Long managerId,
+                           @RequestParam(required = false) String contractStatus,
                            @RequestParam(required = false) Long ownerId,
-                           @RequestParam(required = false) Long projectId,
                            @RequestParam(required = false) Long contractId,
                            @RequestParam(defaultValue = "false") boolean includeIsolated) {
-        return service.graph(new GraphQuery(keyword, projectType, projectStatus, contractType,
-                contractDirection, relationType, managerId, ownerId, projectId, contractId,
+        return service.graph(new GraphQuery(keyword, contractStatus, ownerId, contractId,
                 includeIsolated));
     }
 }

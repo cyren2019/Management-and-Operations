@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Graph } from '@antv/g6'
@@ -8,11 +8,9 @@ import type { GraphEdge, GraphNode, GraphView, UserLookup } from '../api/types'
 import MoneyText from '../components/MoneyText.vue'
 import {
   CONTRACT_DIRECTIONS,
-  CONTRACT_RELATION_TYPES,
+  CONTRACT_LINK_TYPES,
   CONTRACT_STATUS,
   CONTRACT_TYPES,
-  PROJECT_STATUS,
-  PROJECT_TYPES,
   label,
 } from '../lib/labels'
 import { fmtMoney } from '../lib/format'
@@ -42,32 +40,16 @@ function num(value: unknown): number | null {
 
 const filters = reactive({
   keyword: text(route.query.keyword),
-  projectType: text(route.query.projectType),
-  projectStatus: text(route.query.projectStatus),
-  contractType: text(route.query.contractType),
-  contractDirection: text(route.query.contractDirection),
-  relationType: text(route.query.relationType),
-  managerId: num(route.query.managerId),
+  contractStatus: text(route.query.contractStatus),
   ownerId: num(route.query.ownerId),
   includeIsolated: route.query.includeIsolated === 'true',
 })
 
-const focusProjectId = ref<number | null>(num(route.query.projectId))
 const focusContractId = ref<number | null>(num(route.query.contractId))
 const focusText = computed(() => {
-  if (focusProjectId.value) {
-    const node = view.value?.nodes.find(
-      (item) => item.kind === 'PROJECT' && item.bizId === focusProjectId.value,
-    )
-    return node ? `项目 ${node.code} ${node.name}` : `项目 #${focusProjectId.value}`
-  }
-  if (focusContractId.value) {
-    const node = view.value?.nodes.find(
-      (item) => item.kind === 'CONTRACT' && item.bizId === focusContractId.value,
-    )
-    return node ? `合同 ${node.code} ${node.name}` : `合同 #${focusContractId.value}`
-  }
-  return ''
+  if (!focusContractId.value) return ''
+  const node = view.value?.nodes.find((item) => item.bizId === focusContractId.value)
+  return node ? `合同 ${node.code} ${node.name}` : `合同 #${focusContractId.value}`
 })
 
 const nodeMap = computed(() => {
@@ -81,45 +63,27 @@ const nodeMap = computed(() => {
 const selectedEdgeNodes = computed(() => {
   if (!selectedEdge.value) return null
   return {
-    project: nodeMap.value.get(selectedEdge.value.source) ?? null,
-    contract: nodeMap.value.get(selectedEdge.value.target) ?? null,
+    outsourcing: nodeMap.value.get(selectedEdge.value.source) ?? null,
+    contracting: nodeMap.value.get(selectedEdge.value.target) ?? null,
   }
 })
 
 const hasFilters = computed(() =>
   Boolean(
     filters.keyword ||
-      filters.projectType ||
-      filters.projectStatus ||
-      filters.contractType ||
-      filters.contractDirection ||
-      filters.relationType ||
-      filters.managerId ||
+      filters.contractStatus ||
       filters.ownerId ||
-      focusProjectId.value ||
       focusContractId.value,
   ),
 )
 
-const PROJECT_COLORS: Record<string, string> = {
-  SALES: '#1d4ed8',
-  RD: '#6d28d9',
-  CAPITAL: '#0f766e',
-  INTERNAL: '#64757f',
-}
-
 const CONTRACT_COLORS: Record<string, string> = {
   SALES: '#1d4ed8',
   OUTSOURCE: '#a2590b',
-  PURCHASE: '#15803d',
-  OTHER: '#64757f',
 }
 
 const RELATION_COLORS: Record<string, string> = {
-  REVENUE_SOURCE: '#1d4ed8',
-  OUTSOURCE_COST: '#a2590b',
-  PURCHASE_COST: '#15803d',
-  OTHER: '#64757f',
+  OUTSOURCE_OF: '#a2590b',
 }
 
 function shortName(value: string, max: number): string {
@@ -129,59 +93,44 @@ function shortName(value: string, max: number): string {
 function buildData(current: GraphView): GraphData {
   const width = canvasEl.value?.clientWidth || 900
   const height = canvasEl.value?.clientHeight || 560
-  const projectTotal = current.nodes.filter((node) => node.kind === 'PROJECT').length
-  const contractTotal = current.nodes.length - projectTotal
-  const projectIndex = new Map<string, number>()
-  const contractIndex = new Map<string, number>()
-  let projectCount = 0
-  let contractCount = 0
+  const contracting = current.nodes.filter((node) => node.subType === 'SALES')
+  const outsourcing = current.nodes.filter((node) => node.subType !== 'SALES')
+  const contractingIndex = new Map<string, number>()
+  const outsourcingIndex = new Map<string, number>()
 
-  const nodes: NodeData[] = current.nodes.map((node) => {
-    const isProject = node.kind === 'PROJECT'
-    const index = isProject ? projectCount++ : contractCount++
-    if (isProject) projectIndex.set(node.id, index)
-    else contractIndex.set(node.id, index)
-    const total = isProject ? projectTotal : contractTotal
-    const spacing = total > 1 ? (isProject ? 64 : 50) : 0
-    const color = isProject
-      ? PROJECT_COLORS[node.subType] ?? '#64757f'
-      : CONTRACT_COLORS[node.subType] ?? '#64757f'
-    const y = height / 2 + (index - (total - 1) / 2) * spacing
-    return {
-      id: node.id,
-      type: isProject ? 'circle' : 'rect',
-      data: node as unknown as Record<string, unknown>,
-      style: isProject
-        ? {
-            x: width * 0.3,
-            y,
-            size: 38,
-            fill: color,
-            stroke: '#ffffff',
-            lineWidth: 2,
-            labelText: shortName(node.name, 12),
-            labelPlacement: 'bottom',
-            labelFill: '#33454f',
-            labelFontSize: 10,
-            labelBackground: true,
-            labelBackgroundFill: 'rgba(255,255,255,0.9)',
-          }
-        : {
-            x: width * 0.7,
-            y,
-            size: [156, 36],
-            radius: 6,
-            fill: '#ffffff',
-            stroke: color,
-            lineWidth: 2,
-            labelText: shortName(node.name, 14),
-            labelPlacement: 'center',
-            labelFill: color,
-            labelFontSize: 10,
-            labelBackground: false,
-          },
-    }
-  })
+  function layout(group: GraphNode[], x: number, spacing: number, indexMap: Map<string, number>): NodeData[] {
+    return group.map((node, index) => {
+      indexMap.set(node.id, index)
+      const total = group.length
+      const gap = total > 1 ? Math.min(spacing, (height - 120) / (total - 1)) : 0
+      const y = height / 2 + (index - (total - 1) / 2) * gap
+      const color = CONTRACT_COLORS[node.subType] ?? '#64757f'
+      return {
+        id: node.id,
+        type: 'rect',
+        data: node as unknown as Record<string, unknown>,
+        style: {
+          x,
+          y,
+          size: [150, 36],
+          radius: 6,
+          fill: '#ffffff',
+          stroke: color,
+          lineWidth: 2,
+          labelText: shortName(node.name, 12),
+          labelPlacement: 'center',
+          labelFill: color,
+          labelFontSize: 10,
+          labelBackground: false,
+        },
+      }
+    })
+  }
+
+  const nodes: NodeData[] = [
+    ...layout(contracting, width * 0.3, 60, contractingIndex),
+    ...layout(outsourcing, width * 0.7, 56, outsourcingIndex),
+  ]
 
   const maxWeight = Math.max(
     1,
@@ -190,8 +139,8 @@ function buildData(current: GraphView): GraphData {
   const edges: EdgeData[] = current.edges.map((edge) => {
     const weight = Math.max(0, Number(edge.weight) || 0)
     const ratio = Math.log10(1 + weight) / Math.log10(1 + maxWeight)
-    const variant = ((projectIndex.get(edge.source) ?? 0) +
-      (contractIndex.get(edge.target) ?? 0)) % 3
+    const variant = ((outsourcingIndex.get(edge.source) ?? 0) +
+      (contractingIndex.get(edge.target) ?? 0)) % 3
     const placement = [0.25, 0.5, 0.75][variant]
     return {
       id: edge.id,
@@ -203,7 +152,7 @@ function buildData(current: GraphView): GraphData {
         lineWidth: 1 + 4 * ratio,
         endArrow: true,
         endArrowSize: 8,
-        labelText: `${label(CONTRACT_RELATION_TYPES, edge.relationType)} · ${fmtMoney(edge.weight)}`,
+        labelText: `${label(CONTRACT_LINK_TYPES, edge.relationType)} · ${fmtMoney(edge.weight)}`,
         labelPlacement: placement,
         labelOffsetY: -5,
         labelFontSize: 9,
@@ -278,15 +227,9 @@ function clearSelection() {
 function buildQuery(): Record<string, string> {
   const query: Record<string, string> = {}
   if (filters.keyword.trim()) query.keyword = filters.keyword.trim()
-  if (filters.projectType) query.projectType = filters.projectType
-  if (filters.projectStatus) query.projectStatus = filters.projectStatus
-  if (filters.contractType) query.contractType = filters.contractType
-  if (filters.contractDirection) query.contractDirection = filters.contractDirection
-  if (filters.relationType) query.relationType = filters.relationType
-  if (filters.managerId) query.managerId = String(filters.managerId)
+  if (filters.contractStatus) query.contractStatus = filters.contractStatus
   if (filters.ownerId) query.ownerId = String(filters.ownerId)
   if (filters.includeIsolated) query.includeIsolated = 'true'
-  if (focusProjectId.value) query.projectId = String(focusProjectId.value)
   if (focusContractId.value) query.contractId = String(focusContractId.value)
   return query
 }
@@ -298,14 +241,8 @@ async function load() {
   try {
     view.value = await relationApi.graph({
       keyword: filters.keyword.trim() || undefined,
-      projectType: filters.projectType || undefined,
-      projectStatus: filters.projectStatus || undefined,
-      contractType: filters.contractType || undefined,
-      contractDirection: filters.contractDirection || undefined,
-      relationType: filters.relationType || undefined,
-      managerId: filters.managerId,
+      contractStatus: filters.contractStatus || undefined,
       ownerId: filters.ownerId,
-      projectId: focusProjectId.value,
       contractId: focusContractId.value,
       includeIsolated: filters.includeIsolated,
     })
@@ -327,31 +264,21 @@ function applyFilters() {
 
 function resetFilters() {
   filters.keyword = ''
-  filters.projectType = ''
-  filters.projectStatus = ''
-  filters.contractType = ''
-  filters.contractDirection = ''
-  filters.relationType = ''
-  filters.managerId = null
+  filters.contractStatus = ''
   filters.ownerId = null
   filters.includeIsolated = false
-  focusProjectId.value = null
   focusContractId.value = null
   applyFilters()
 }
 
 function clearFocus() {
-  if (focusProjectId.value) focusProjectId.value = null
-  if (focusContractId.value) focusContractId.value = null
+  focusContractId.value = null
   applyFilters()
 }
 
 function openNode() {
   if (!selectedNode.value) return
-  const node = selectedNode.value
-  void router.push(
-    node.kind === 'PROJECT' ? `/projects/${node.bizId}` : `/contracts/${node.bizId}`,
-  )
+  void router.push(`/contracts/${selectedNode.value.bizId}`)
 }
 
 onMounted(async () => {
@@ -368,7 +295,7 @@ onBeforeUnmount(destroyGraph)
       <div>
         <h1>关联图谱</h1>
         <p class="page-sub">
-          项目与合同的多对多关联。节点按类型着色，边宽与标签按分配金额缩放；点击节点或边查看详情。
+          承揽合同与外委合同的外委来源关联。箭头由外委指向承揽，边宽按外委分配金额缩放；点击节点或边查看详情。
         </p>
       </div>
     </div>
@@ -378,35 +305,11 @@ onBeforeUnmount(destroyGraph)
         <input
           v-model="filters.keyword"
           class="input grow"
-          placeholder="项目/合同编码或名称"
+          placeholder="合同编码或名称"
         />
-        <select v-model="filters.projectType" class="select">
-          <option value="">全部项目类型</option>
-          <option v-for="(name, code) in PROJECT_TYPES" :key="code" :value="code">{{ name }}</option>
-        </select>
-        <select v-model="filters.projectStatus" class="select">
-          <option value="">全部项目状态</option>
-          <option v-for="(name, code) in PROJECT_STATUS" :key="code" :value="code">{{ name }}</option>
-        </select>
-        <select v-model="filters.contractType" class="select">
-          <option value="">全部合同类型</option>
-          <option v-for="(name, code) in CONTRACT_TYPES" :key="code" :value="code">{{ name }}</option>
-        </select>
-        <select v-model="filters.contractDirection" class="select">
-          <option value="">全部收付方向</option>
-          <option v-for="(name, code) in CONTRACT_DIRECTIONS" :key="code" :value="code">{{ name }}</option>
-        </select>
-        <select v-model="filters.relationType" class="select">
-          <option value="">全部关系类型</option>
-          <option v-for="(name, code) in CONTRACT_RELATION_TYPES" :key="code" :value="code">
-            {{ name }}
-          </option>
-        </select>
-        <select v-model="filters.managerId" class="select">
-          <option :value="null">全部项目负责人</option>
-          <option v-for="user in users" :key="user.id" :value="user.id">
-            {{ user.displayName }}
-          </option>
+        <select v-model="filters.contractStatus" class="select">
+          <option value="">全部合同状态</option>
+          <option v-for="(name, code) in CONTRACT_STATUS" :key="code" :value="code">{{ name }}</option>
         </select>
         <select v-model="filters.ownerId" class="select">
           <option :value="null">全部合同负责人</option>
@@ -431,17 +334,20 @@ onBeforeUnmount(destroyGraph)
     <section class="card graph-card">
       <div class="graph-head">
         <div>
-          <div class="card-title">关联关系</div>
+          <div class="card-title">合同关系</div>
           <div class="card-hint">
             节点 {{ view?.nodes.length ?? 0 }} · 边 {{ view?.edges.length ?? 0 }}
           </div>
         </div>
         <div class="legend">
-          <span class="legend-item"><i class="dot dot-project" />项目</span>
-          <span class="legend-item"><i class="dot dot-contract" />合同</span>
-          <span v-for="(color, code) in RELATION_COLORS" :key="code" class="legend-item">
-            <i class="line" :style="{ background: color }" />
-            {{ label(CONTRACT_RELATION_TYPES, String(code)) }}
+          <span class="legend-item">
+            <i class="dot" :style="{ background: CONTRACT_COLORS.SALES }" />承揽
+          </span>
+          <span class="legend-item">
+            <i class="dot" :style="{ background: CONTRACT_COLORS.OUTSOURCE }" />外委
+          </span>
+          <span class="legend-item">
+            <i class="line" :style="{ background: RELATION_COLORS.OUTSOURCE_OF }" />外委来源
           </span>
         </div>
       </div>
@@ -461,8 +367,8 @@ onBeforeUnmount(destroyGraph)
           </div>
         </div>
         <div v-else-if="!view || view.nodes.length === 0" class="graph-overlay">
-          <strong>{{ hasFilters ? '筛选条件下无关联数据' : '暂无关联数据' }}</strong>
-          <template v-if="!hasFilters">在项目详情或合同详情中建立关联后，这里会显示关系网络。</template>
+          <strong>{{ hasFilters ? '筛选条件下无关联数据' : '暂无合同关联' }}</strong>
+          <template v-if="!hasFilters">在外委合同中关联承揽合同后，这里会显示关系网络。</template>
           <template v-else>试试放宽筛选条件或取消聚焦。</template>
         </div>
       </div>
@@ -476,36 +382,24 @@ onBeforeUnmount(destroyGraph)
 
       <div v-if="selectedNode" class="drawer-body">
         <div class="drawer-title">
-          <span class="tag tag-plain">{{ selectedNode.kind === 'PROJECT' ? '项目' : '合同' }}</span>
+          <span class="tag tag-plain">合同</span>
           <strong>{{ selectedNode.name }}</strong>
         </div>
         <div class="page-sub mono">{{ selectedNode.code }}</div>
         <dl class="kv-list">
           <div>
             <dt>类型</dt>
-            <dd>
-              {{
-                selectedNode.kind === 'PROJECT'
-                  ? label(PROJECT_TYPES, selectedNode.subType)
-                  : label(CONTRACT_TYPES, selectedNode.subType)
-              }}
-            </dd>
+            <dd>{{ label(CONTRACT_TYPES, selectedNode.subType) }}</dd>
           </div>
           <div>
             <dt>状态</dt>
-            <dd>
-              {{
-                selectedNode.kind === 'PROJECT'
-                  ? label(PROJECT_STATUS, selectedNode.status)
-                  : label(CONTRACT_STATUS, selectedNode.status)
-              }}
-            </dd>
+            <dd>{{ label(CONTRACT_STATUS, selectedNode.status) }}</dd>
           </div>
           <div v-if="selectedNode.direction">
             <dt>收付方向</dt>
             <dd>{{ label(CONTRACT_DIRECTIONS, selectedNode.direction) }}</dd>
           </div>
-          <div v-if="selectedNode.kind === 'CONTRACT'">
+          <div>
             <dt>有效金额</dt>
             <dd><MoneyText :value="selectedNode.amount" /></dd>
           </div>
@@ -516,24 +410,24 @@ onBeforeUnmount(destroyGraph)
       <div v-else-if="selectedEdge && selectedEdgeNodes" class="drawer-body">
         <div class="drawer-title">
           <span class="tag tag-blue tag-plain">
-            {{ label(CONTRACT_RELATION_TYPES, selectedEdge.relationType) }}
+            {{ label(CONTRACT_LINK_TYPES, selectedEdge.relationType) }}
           </span>
-          <strong>项目 - 合同关联</strong>
+          <strong>合同关联</strong>
         </div>
         <dl class="kv-list">
           <div>
-            <dt>项目</dt>
+            <dt>外委合同</dt>
             <dd>
-              <RouterLink :to="`/projects/${selectedEdgeNodes.project?.bizId}`">
-                {{ selectedEdgeNodes.project?.code }} {{ selectedEdgeNodes.project?.name }}
+              <RouterLink :to="`/contracts/${selectedEdgeNodes.outsourcing?.bizId}`">
+                {{ selectedEdgeNodes.outsourcing?.code }} {{ selectedEdgeNodes.outsourcing?.name }}
               </RouterLink>
             </dd>
           </div>
           <div>
-            <dt>合同</dt>
+            <dt>承揽合同</dt>
             <dd>
-              <RouterLink :to="`/contracts/${selectedEdgeNodes.contract?.bizId}`">
-                {{ selectedEdgeNodes.contract?.code }} {{ selectedEdgeNodes.contract?.name }}
+              <RouterLink :to="`/contracts/${selectedEdgeNodes.contracting?.bizId}`">
+                {{ selectedEdgeNodes.contracting?.code }} {{ selectedEdgeNodes.contracting?.name }}
               </RouterLink>
             </dd>
           </div>
@@ -552,12 +446,16 @@ onBeforeUnmount(destroyGraph)
             </dd>
           </div>
           <div>
-            <dt>合同有效金额</dt>
+            <dt>外委合同金额</dt>
             <dd><MoneyText :value="selectedEdge.contractAmount" /></dd>
           </div>
           <div>
             <dt>边权金额</dt>
             <dd><MoneyText :value="selectedEdge.weight" /></dd>
+          </div>
+          <div v-if="selectedEdge.description">
+            <dt>说明</dt>
+            <dd>{{ selectedEdge.description }}</dd>
           </div>
         </dl>
       </div>
@@ -609,15 +507,6 @@ onBeforeUnmount(destroyGraph)
   height: 9px;
   border-radius: 50%;
   display: inline-block;
-}
-
-.dot-project {
-  background: #1d4ed8;
-}
-
-.dot-contract {
-  background: #ffffff;
-  border: 2px solid #15803d;
 }
 
 .line {

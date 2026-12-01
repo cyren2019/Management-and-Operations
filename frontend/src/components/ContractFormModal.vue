@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { contractApi, counterpartyApi, userApi } from '../api'
 import { ApiError } from '../api/http'
 import type { Contract, Counterparty, UserLookup } from '../api/types'
@@ -15,9 +15,17 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; saved: [contract: Contract] }>()
 
+interface RelationDraft {
+  relatedContractId: number | null
+  allocatedAmount: number | string
+  allocatedRatio: number | string
+  description: string
+}
+
 const users = ref<UserLookup[]>([])
 const customers = ref<Counterparty[]>([])
 const suppliers = ref<Counterparty[]>([])
+const salesContracts = ref<Contract[]>([])
 const saving = ref(false)
 const error = ref('')
 
@@ -35,7 +43,12 @@ const form = reactive({
   ownerId: auth.user?.id ?? 0,
   remark: '',
   version: 0,
+  relations: [] as RelationDraft[],
 })
+
+const isCreatingOutsource = computed(
+  () => !props.contract && form.contractType === 'OUTSOURCE',
+)
 
 async function loadOptions() {
   const jobs: Promise<unknown>[] = [userApi.lookup().then((rows) => (users.value = rows))]
@@ -48,6 +61,9 @@ async function loadOptions() {
     counterpartyApi
       .list({ role: 'supplier', status: 'ACTIVE', size: 200 })
       .then((page) => (suppliers.value = page.items)),
+  )
+  jobs.push(
+    contractApi.list({ type: 'SALES', size: 200 }).then((page) => (salesContracts.value = page.items)),
   )
   await Promise.allSettled(jobs)
 }
@@ -68,6 +84,65 @@ function reset() {
   form.ownerId = contract?.ownerId ?? auth.user?.id ?? 0
   form.remark = contract?.remark ?? ''
   form.version = contract?.version ?? 0
+  form.relations = []
+  if (!contract && form.contractType === 'OUTSOURCE') ensureRelationRow()
+}
+
+function ensureRelationRow() {
+  if (form.relations.length === 0) {
+    form.relations.push({
+      relatedContractId: null,
+      allocatedAmount: '',
+      allocatedRatio: '',
+      description: '',
+    })
+  }
+}
+
+function addRelationRow() {
+  form.relations.push({
+    relatedContractId: null,
+    allocatedAmount: '',
+    allocatedRatio: '',
+    description: '',
+  })
+}
+
+function removeRelationRow(index: number) {
+  form.relations.splice(index, 1)
+  if (isCreatingOutsource.value) ensureRelationRow()
+}
+
+function relationOptionsFor(row: RelationDraft) {
+  return salesContracts.value.filter(
+    (item) =>
+      item.id !== props.contract?.id &&
+      !form.relations.some((other) => other !== row && other.relatedContractId === item.id),
+  )
+}
+
+function onRelationTarget(row: RelationDraft) {
+  if (!row.relatedContractId) return
+  if (form.relations.length === 1 && row.allocatedAmount === '' && row.allocatedRatio === '') {
+    row.allocatedAmount = form.originalAmount
+  }
+}
+
+function relationAllocation(row: RelationDraft): number | null {
+  if (row.allocatedAmount !== '') {
+    const amount = Number(row.allocatedAmount)
+    if (Number.isFinite(amount) && amount >= 0) return amount
+    return null
+  }
+  if (row.allocatedRatio !== '') {
+    const ratio = Number(row.allocatedRatio)
+    const current = Number(form.originalAmount)
+    if (Number.isFinite(ratio) && ratio >= 0 && ratio <= 1 && Number.isFinite(current)) {
+      return ratio * current
+    }
+    return null
+  }
+  return null
 }
 
 function applyTypeDirection() {
@@ -77,6 +152,8 @@ function applyTypeDirection() {
   }
   if (form.contractDirection === 'IN') form.supplierId = null
   else form.customerId = null
+  if (isCreatingOutsource.value) ensureRelationRow()
+  else form.relations = []
 }
 
 watch(
@@ -116,6 +193,29 @@ async function save() {
     error.value = '原始金额不能为负数'
     return
   }
+  if (isCreatingOutsource.value) {
+    if (form.relations.length === 0) {
+      error.value = '外委合同必须关联至少一份承揽合同'
+      return
+    }
+    let total = 0
+    for (const row of form.relations) {
+      if (!row.relatedContractId) {
+        error.value = '请为每条关联选择承揽合同'
+        return
+      }
+      const allocation = relationAllocation(row)
+      if (allocation === null) {
+        error.value = '每条关联必须填写分配金额或比例'
+        return
+      }
+      total += allocation
+    }
+    if (total > amount) {
+      error.value = '外委分配合计不得超过原始金额'
+      return
+    }
+  }
 
   saving.value = true
   const body: Record<string, unknown> = {
@@ -131,6 +231,14 @@ async function save() {
     taxStatus: form.taxStatus,
     ownerId: form.ownerId,
     remark: form.remark || null,
+  }
+  if (isCreatingOutsource.value) {
+    body.relations = form.relations.map((row) => ({
+      relatedContractId: row.relatedContractId,
+      allocatedAmount: row.allocatedAmount === '' ? null : Number(row.allocatedAmount),
+      allocatedRatio: row.allocatedRatio === '' ? null : Number(row.allocatedRatio),
+      description: row.description || null,
+    }))
   }
   try {
     let saved: Contract
@@ -236,6 +344,58 @@ async function save() {
       <div class="field">
         <label>结束日期</label>
         <input v-model="form.endDate" class="input" type="date" />
+      </div>
+
+      <div v-if="isCreatingOutsource" class="field full">
+        <label>关联承揽合同</label>
+        <div
+          v-for="(row, index) in form.relations"
+          :key="index"
+          style="
+            display: grid;
+            grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr) auto;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 8px;
+          "
+        >
+          <select v-model="row.relatedContractId" class="select" @change="onRelationTarget(row)">
+            <option :value="null">选择承揽合同</option>
+            <option v-for="item in relationOptionsFor(row)" :key="item.id" :value="item.id">
+              {{ item.contractCode }} {{ item.contractName }}
+            </option>
+          </select>
+          <input
+            v-model="row.allocatedAmount"
+            class="input"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="分配金额"
+          />
+          <input
+            v-model="row.allocatedRatio"
+            class="input"
+            type="number"
+            min="0"
+            max="1"
+            step="0.000001"
+            placeholder="分配比例 0-1"
+          />
+          <input v-model="row.description" class="input" maxlength="500" placeholder="说明" />
+          <button
+            class="btn btn-sm btn-ghost"
+            type="button"
+            :disabled="form.relations.length <= 1"
+            @click="removeRelationRow(index)"
+          >
+            移除
+          </button>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px">
+          <button class="btn btn-sm" type="button" @click="addRelationRow">添加承揽合同</button>
+          <span class="hint">至少一条；金额优先，只填比例时按原始金额折算；合计不得超过原始金额。</span>
+        </div>
       </div>
 
       <div class="field full">

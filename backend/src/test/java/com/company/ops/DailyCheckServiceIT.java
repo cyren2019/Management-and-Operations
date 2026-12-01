@@ -40,12 +40,14 @@ class DailyCheckServiceIT extends IntegrationTestBase {
 
         Map<String, Long> result = service.run();
 
-        assertThat(service.checks()).hasSize(12);
+        assertThat(service.checks()).hasSize(15);
         assertThat(result).containsKeys(
                 "contract_allocation", "cost_allocation", "budget_items", "depreciation_allocation",
                 "asset_usage_ratio", "cash_missing_project", "cost_project_relation",
                 "revenue_project_relation", "cash_milestone_contract", "depreciation_asset_usage",
-                "capitalized_cost", "capitalized_duplicate_expense");
+                "capitalized_cost", "capitalized_duplicate_expense",
+                "outsource_relation_missing", "outsource_relation_project",
+                "contract_relation_allocation");
         assertThat(result.get("cost_project_relation")).isGreaterThanOrEqualTo(1);
     }
 }

@@ -25,6 +25,9 @@ public class DailyCheckService {
         CHECKS.put("depreciation_asset_usage", "v_asset_usage_allocation_check");
         CHECKS.put("capitalized_cost", "v_capitalized_cost_check");
         CHECKS.put("capitalized_duplicate_expense", "v_capitalized_duplicate_expense_check");
+        CHECKS.put("outsource_relation_missing", "v_outsource_relation_missing_check");
+        CHECKS.put("outsource_relation_project", "v_outsource_relation_project_check");
+        CHECKS.put("contract_relation_allocation", "v_contract_relation_allocation_check");
     }
 
     private final JdbcTemplate jdbc;

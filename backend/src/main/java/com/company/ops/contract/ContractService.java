@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,8 +89,27 @@ public class ContractService {
         if (!scope.allContracts() && request.ownerId() != CurrentUser.id()) {
             throw new BusinessException("OUT_OF_SCOPE_OWNER", "cannot assign a contract outside your scope");
         }
+        if ("OUTSOURCE".equals(request.contractType())) {
+            validateOutsourceRelations(request.relations(), request.originalAmount(), scope);
+        } else if (request.relations() != null && !request.relations().isEmpty()) {
+            throw new BusinessException("RELATION_TYPE_MISMATCH",
+                    "only outsourcing contracts can link contracting contracts");
+        }
         String code = numberService.nextCode("CONTRACT");
         long id = repository.insert(request, code, CurrentUser.id());
+        if ("OUTSOURCE".equals(request.contractType())) {
+            try {
+                for (ContractRelationRequest relation : request.relations()) {
+                    repository.insertRelation(id, relation.relatedContractId(),
+                            relation.allocatedAmount(), relation.allocatedRatio(),
+                            relation.description(), CurrentUser.id());
+                    auditService.record("CONTRACT_LINK", "CONTRACT", id, null, relationAudit(relation));
+                }
+            } catch (DataIntegrityViolationException ex) {
+                throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                        "relation violates allocation or type rules");
+            }
+        }
         ContractRow row = requireContract(id);
         auditService.record("CREATE", "CONTRACT", id, null, audit(row));
         return row;
@@ -214,6 +234,84 @@ public class ContractService {
             throw new NotFoundException("project relation not found");
         }
         auditService.record("PROJECT_UNLINK", "CONTRACT", id, Map.of("projectId", projectId), null);
+    }
+
+    public List<ContractRelationRow> relations(long id) {
+        requireContract(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        if (!scope.canWriteContract(id)) {
+            throw new NotFoundException("contract not found");
+        }
+        return repository.listRelations(id, scope);
+    }
+
+    @Transactional
+    public void addRelation(long id, ContractRelationRequest request) {
+        ContractRow contract = requireContract(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        scopeGuard.assertWritable(scope, null, id, null);
+        requireAdjustableOutsource(contract);
+        ContractRow target = requireRelationTarget(request.relatedContractId(), scope);
+        if (repository.findRelationId(id, target.id()).isPresent()) {
+            throw new BusinessException("DUPLICATE_RELATION", "related contract is already linked");
+        }
+        BigDecimal allocation = validateRelationAllocation(
+                request.allocatedAmount(), request.allocatedRatio(), contract.currentAmount());
+        BigDecimal existing = repository.sumRelationAllocation(id, contract.currentAmount(), null);
+        if (existing.add(allocation).compareTo(contract.currentAmount()) > 0) {
+            throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                    "allocated total exceeds current contract amount");
+        }
+        try {
+            repository.insertRelation(id, target.id(), request.allocatedAmount(),
+                    request.allocatedRatio(), request.description(), CurrentUser.id());
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                    "relation violates allocation or type rules");
+        }
+        auditService.record("CONTRACT_LINK", "CONTRACT", id, null, relationAudit(request));
+    }
+
+    @Transactional
+    public void updateRelation(long id, long relationId, UpdateContractRelationRequest request) {
+        ContractRow contract = requireContract(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        scopeGuard.assertWritable(scope, null, id, null);
+        requireAdjustableOutsource(contract);
+        ContractRelationRow relation = repository.findRelation(id, relationId)
+                .orElseThrow(() -> new NotFoundException("contract relation not found"));
+        requireRelationTarget(relation.contractingContractId(), scope);
+        BigDecimal allocation = validateRelationAllocation(
+                request.allocatedAmount(), request.allocatedRatio(), contract.currentAmount());
+        BigDecimal existing = repository.sumRelationAllocation(id, contract.currentAmount(), relationId);
+        if (existing.add(allocation).compareTo(contract.currentAmount()) > 0) {
+            throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                    "allocated total exceeds current contract amount");
+        }
+        try {
+            repository.updateRelation(id, relationId, request.allocatedAmount(),
+                    request.allocatedRatio(), request.description());
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                    "relation violates allocation or type rules");
+        }
+        auditService.record("CONTRACT_RELATION_UPDATE", "CONTRACT", id,
+                relationAudit(relation), relationAudit(request));
+    }
+
+    @Transactional
+    public void removeRelation(long id, long relationId) {
+        ContractRow contract = requireContract(id);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        scopeGuard.assertWritable(scope, null, id, null);
+        requireAdjustableOutsource(contract);
+        ContractRelationRow relation = repository.findRelation(id, relationId)
+                .orElseThrow(() -> new NotFoundException("contract relation not found"));
+        int deleted = repository.deleteRelation(id, relationId);
+        if (deleted == 0) {
+            throw new NotFoundException("contract relation not found");
+        }
+        auditService.record("CONTRACT_UNLINK", "CONTRACT", id, relationAudit(relation), null);
     }
 
     public List<ContractChangeRow> changes(long id) {
@@ -387,6 +485,76 @@ public class ContractService {
         return row.allocatedRatio() == null ? BigDecimal.ZERO : current.multiply(row.allocatedRatio());
     }
 
+    private void requireAdjustableOutsource(ContractRow contract) {
+        if (!"OUTSOURCE".equals(contract.contractType())) {
+            throw new BusinessException("RELATION_TYPE_MISMATCH",
+                    "only outsourcing contracts can link contracting contracts");
+        }
+        if ("TERMINATED".equals(contract.contractStatus())) {
+            throw new BusinessException("CONTRACT_TERMINATED",
+                    "cannot change relations of a terminated contract");
+        }
+    }
+
+    private ContractRow requireRelationTarget(Long targetId, ScopeContext scope) {
+        if (targetId == null) {
+            throw new BusinessException("INVALID_RELATED_CONTRACT", "related contract is required");
+        }
+        if (!scope.canWriteContract(targetId)) {
+            throw new NotFoundException("related contract not found");
+        }
+        ContractRow target = repository.find(targetId)
+                .orElseThrow(() -> new NotFoundException("related contract not found"));
+        if (!"SALES".equals(target.contractType())) {
+            throw new BusinessException("RELATION_TYPE_MISMATCH",
+                    "related contract must be a contracting contract");
+        }
+        if ("TERMINATED".equals(target.contractStatus())) {
+            throw new BusinessException("RELATED_CONTRACT_TERMINATED", "related contract is terminated");
+        }
+        return target;
+    }
+
+    private void validateOutsourceRelations(List<ContractRelationRequest> relations,
+                                            BigDecimal contractAmount, ScopeContext scope) {
+        if (relations == null || relations.isEmpty()) {
+            throw new BusinessException("RELATION_REQUIRED",
+                    "outsourcing contract must link at least one contracting contract");
+        }
+        Set<Long> seen = new HashSet<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (ContractRelationRequest relation : relations) {
+            if (relation.relatedContractId() == null) {
+                throw new BusinessException("INVALID_RELATED_CONTRACT", "related contract is required");
+            }
+            if (!seen.add(relation.relatedContractId())) {
+                throw new BusinessException("DUPLICATE_RELATION", "duplicate related contract");
+            }
+            requireRelationTarget(relation.relatedContractId(), scope);
+            total = total.add(validateRelationAllocation(
+                    relation.allocatedAmount(), relation.allocatedRatio(), contractAmount));
+        }
+        if (total.compareTo(contractAmount) > 0) {
+            throw new BusinessException("RELATION_ALLOCATION_EXCEEDED",
+                    "allocated total exceeds contract amount");
+        }
+    }
+
+    private BigDecimal validateRelationAllocation(BigDecimal amount, BigDecimal ratio,
+                                                  BigDecimal currentAmount) {
+        if (amount == null && ratio == null) {
+            throw new BusinessException("ALLOCATION_REQUIRED", "allocated amount or ratio is required");
+        }
+        if (amount != null && amount.compareTo(BigDecimal.ZERO) < 0) {
+            throw new BusinessException("INVALID_ALLOCATION", "allocated amount cannot be negative");
+        }
+        if (ratio != null && (ratio.compareTo(BigDecimal.ZERO) < 0
+                || ratio.compareTo(BigDecimal.ONE) > 0)) {
+            throw new BusinessException("INVALID_ALLOCATION", "allocated ratio must be between 0 and 1");
+        }
+        return amount != null ? amount : currentAmount.multiply(ratio);
+    }
+
     private ContractRow requireContract(long id) {
         return repository.find(id).orElseThrow(() -> new NotFoundException("contract not found"));
     }
@@ -408,6 +576,34 @@ public class ContractService {
         map.put("contract_status", row.contractStatus());
         map.put("customer_id", row.customerId());
         map.put("supplier_id", row.supplierId());
+        return map;
+    }
+
+    private Map<String, Object> relationAudit(ContractRelationRequest request) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("relatedContractId", request.relatedContractId());
+        map.put("allocatedAmount", request.allocatedAmount() == null ? "" : request.allocatedAmount());
+        map.put("allocatedRatio", request.allocatedRatio() == null ? "" : request.allocatedRatio());
+        map.put("description", request.description());
+        return map;
+    }
+
+    private Map<String, Object> relationAudit(UpdateContractRelationRequest request) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("allocatedAmount", request.allocatedAmount() == null ? "" : request.allocatedAmount());
+        map.put("allocatedRatio", request.allocatedRatio() == null ? "" : request.allocatedRatio());
+        map.put("description", request.description());
+        return map;
+    }
+
+    private Map<String, Object> relationAudit(ContractRelationRow row) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("relationId", row.id());
+        map.put("outsourcingContractId", row.outsourcingContractId());
+        map.put("contractingContractId", row.contractingContractId());
+        map.put("allocatedAmount", row.allocatedAmount() == null ? "" : row.allocatedAmount());
+        map.put("allocatedRatio", row.allocatedRatio() == null ? "" : row.allocatedRatio());
+        map.put("description", row.description());
         return map;
     }
 

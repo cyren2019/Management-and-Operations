@@ -4,6 +4,9 @@ import type {
   Contract,
   ContractChange,
   ContractProject,
+  ContractRelation,
+  ContractRelationInput,
+  ContractRelationUpdate,
   Counterparty,
   DictItem,
   GraphView,
@@ -82,6 +85,13 @@ export const contractApi = {
     http.post<void>(`/contracts/${id}/projects`, body),
   removeProject: (id: number, projectId: number) =>
     http.delete<void>(`/contracts/${id}/projects/${projectId}`),
+  relations: (id: number) => http.get<ContractRelation[]>(`/contracts/${id}/relations`),
+  addRelation: (id: number, body: ContractRelationInput) =>
+    http.post<void>(`/contracts/${id}/relations`, body),
+  updateRelation: (id: number, relationId: number, body: ContractRelationUpdate) =>
+    http.put<void>(`/contracts/${id}/relations/${relationId}`, body),
+  removeRelation: (id: number, relationId: number) =>
+    http.delete<void>(`/contracts/${id}/relations/${relationId}`),
   changes: (id: number) => http.get<ContractChange[]>(`/contracts/${id}/changes`),
   createChange: (id: number, body: Record<string, unknown>) =>
     http.post<ContractChange>(`/contracts/${id}/changes`, body),
@@ -155,14 +165,8 @@ export const numberRuleApi = {
 
 export interface GraphQuery {
   keyword?: string
-  projectType?: string
-  projectStatus?: string
-  contractType?: string
-  contractDirection?: string
-  relationType?: string
-  managerId?: number | null
+  contractStatus?: string
   ownerId?: number | null
-  projectId?: number | null
   contractId?: number | null
   includeIsolated?: boolean
 }

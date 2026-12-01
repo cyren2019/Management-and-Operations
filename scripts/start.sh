@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# 启动经营管家开发环境：PostgreSQL 容器 + 后端 jar + Vite 前端。
+# 启动经营管家开发环境：Docker Compose 拉起 PostgreSQL、Redis、后端与 Vite 前端。
 # 用法：./scripts/start.sh [--skip-build] [--force-build] [--no-frontend] [--no-db]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 RUN_DIR="$ROOT_DIR/.run"
-BACKEND_DIR="$ROOT_DIR/backend"
-FRONTEND_DIR="$ROOT_DIR/frontend"
+COMPOSE_FILE="$ROOT_DIR/docker-compose.yml"
+FAILURE_LOG="$RUN_DIR/start-failure.log"
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
@@ -26,10 +26,10 @@ usage() {
   cat <<'EOF'
 用法: ./scripts/start.sh [选项]
 
-  --skip-build     跳过 Maven 打包，直接使用已有 jar
-  --force-build    强制重新打包后端
-  --no-frontend    只启动数据库与后端
-  --no-db          不启动 Docker 数据库，连接 dev.env 中配置的现有数据库
+  --skip-build     不重建镜像，直接启动已有镜像
+  --force-build    忽略缓存，强制重建后端与前端镜像
+  --no-frontend    只启动数据库、Redis 与后端
+  --no-db          不启动 Compose 数据库，连接 dev.env 或环境变量中的现有数据库
   -h, --help       显示帮助
 EOF
 }
@@ -75,64 +75,42 @@ load_env() {
   done < "$file"
 }
 
-stop_pid() {
-  local pid="$1" name="$2"
-  if ! kill -0 "$pid" 2>/dev/null; then
-    return 0
-  fi
-  echo "停止 $name (PID $pid) ..."
-  kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-  local i
-  for i in $(seq 1 20); do
-    kill -0 "$pid" 2>/dev/null || return 0
-    sleep 0.5
-  done
-  kill -9 -- "-$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null || true
-}
-
-read_pid() {
-  local file="$1"
-  [ -f "$file" ] || return 1
-  local pid
-  pid="$(tr -dc '0-9' < "$file")"
-  [ -n "$pid" ] || return 1
-  printf '%s' "$pid"
-}
-
-port_in_use() {
-  local port="$1"
-  if command -v ss >/dev/null 2>&1; then
-    ss -ltn "sport = :$port" 2>/dev/null | grep -q LISTEN
-  elif command -v netstat >/dev/null 2>&1; then
-    netstat -ltn 2>/dev/null | awk '{print $4}' | grep -Eq "[:.]$port$"
-  else
-    (exec 3<>"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1
+stop_legacy_pid() {
+  local file="$1" name="$2" pid
+  [ -f "$file" ] || return 0
+  pid="$(tr -dc '0-9' < "$file" || true)"
+  rm -f "$file"
+  [ -n "$pid" ] || return 0
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "停止旧的宿主机 $name 进程 (PID $pid) ..."
+    kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
   fi
 }
 
-tail_log() {
-  local file="$1"
-  if [ -f "$file" ]; then
-    echo "---- $file (tail 30) ----" >&2
-    tail -n 30 "$file" >&2 || true
-  fi
-}
-
-wait_http() {
-  local url="$1" pid="$2" name="$3" tries="$4" i
-  for ((i = 1; i <= tries; i++)); do
-    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
-      return 0
+fail() {
+  local message="$1"
+  trap - EXIT
+  mkdir -p "$RUN_DIR"
+  {
+    echo "===== 启动失败 $(date '+%Y-%m-%d %H:%M:%S') ====="
+    echo "错误：$message"
+    echo
+    if command -v docker >/dev/null 2>&1; then
+      echo "Docker：$(docker --version 2>&1 || true)"
+      echo
+      echo "---- docker compose ps ----"
+      docker compose -f "$COMPOSE_FILE" ps 2>&1 || true
+      echo
+      echo "---- docker compose logs（末尾 80 行）----"
+      docker compose -f "$COMPOSE_FILE" logs --no-color --tail 80 2>&1 || true
     fi
-    if ! kill -0 "$pid" 2>/dev/null; then
-      break
-    fi
-    sleep 1
-  done
-  echo "$name 启动失败，日志：$RUN_DIR/$name.log" >&2
-  tail_log "$RUN_DIR/$name.log"
-  return 1
+  } > "$FAILURE_LOG"
+  echo "" >&2
+  echo "启动失败：$message" >&2
+  echo "故障信息已保存到 $FAILURE_LOG" >&2
+  exit 1
 }
+trap 'fail "启动失败（exit $?）"' EXIT
 
 load_env "$SCRIPT_DIR/dev.env"
 
@@ -143,12 +121,23 @@ DB_USER="${OPS_DB_USER:-postgres}"
 DB_PASSWORD="${OPS_DB_PASSWORD:-postgres}"
 BACKEND_PORT="${OPS_BACKEND_PORT:-10080}"
 FRONTEND_PORT="${OPS_FRONTEND_PORT:-8089}"
-FRONTEND_HOST="${OPS_FRONTEND_HOST:-127.0.0.1}"
 BOOTSTRAP_USER="${OPS_BOOTSTRAP_ADMIN_USERNAME:-admin}"
 BOOTSTRAP_DISPLAY_NAME="${OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-系统管理员}"
-ATTACHMENT_ROOT="${OPS_ATTACHMENT_ROOT:-$BACKEND_DIR/data/attachments}"
+RATE_LIMIT_STORE="${OPS_RATE_LIMIT_STORE:-redis}"
+CHECKS_ENABLED="${OPS_CHECKS_ENABLED:-false}"
 
 mkdir -p "$RUN_DIR"
+rm -f "$FAILURE_LOG"
+
+command -v docker >/dev/null 2>&1 || fail "未找到 docker：请安装并启动 Docker Desktop / Docker Engine"
+docker info >/dev/null 2>&1 || fail "Docker 引擎未运行：请启动 Docker Desktop，等状态显示 Running 后重试"
+docker compose version >/dev/null 2>&1 || fail "docker compose 不可用：请升级 Docker Desktop"
+[ -f "$COMPOSE_FILE" ] || fail "未找到 docker-compose.yml"
+
+echo "Docker 检查通过：$(docker --version)"
+
+stop_legacy_pid "$RUN_DIR/frontend.pid" "前端"
+stop_legacy_pid "$RUN_DIR/backend.pid" "后端"
 
 PASSWORD_FILE="$RUN_DIR/admin-password.txt"
 BOOTSTRAP_PASSWORD="${OPS_BOOTSTRAP_ADMIN_PASSWORD:-}"
@@ -167,191 +156,119 @@ if [ -z "$BOOTSTRAP_PASSWORD" ]; then
     GENERATED_PASSWORD=1
   fi
 fi
-export OPS_BOOTSTRAP_ADMIN_PASSWORD="$BOOTSTRAP_PASSWORD"
 
-# ---------- 数据库 ----------
-DB_CREATED=0
+migrate_legacy_db() {
+  local new_volume="ops_pgdata" project legacy_volume
+  if ! docker inspect "$DB_CONTAINER" >/dev/null 2>&1; then
+    return 0
+  fi
+  project="$(docker inspect "$DB_CONTAINER" --format '{{index .Config.Labels "com.docker.compose.project"}}' 2>/dev/null || true)"
+  if [ "$project" = "opsdev" ]; then
+    return 0
+  fi
+
+  if docker volume inspect "$new_volume" >/dev/null 2>&1; then
+    if docker run --rm -v "$new_volume:/to:ro" alpine:3.20 sh -c 'test -f /to/PG_VERSION' >/dev/null 2>&1; then
+      echo "命名卷 $new_volume 已存在且有数据，移除旧的数据库容器 $DB_CONTAINER ..."
+      docker rm -f "$DB_CONTAINER" >/dev/null 2>&1 || true
+      return 0
+    fi
+    echo "命名卷 $new_volume 存在但为空，重新从旧容器迁移 ..."
+  fi
+
+  echo "检测到旧数据库容器 $DB_CONTAINER，迁移数据到命名卷 $new_volume ..."
+  legacy_volume="$(docker inspect "$DB_CONTAINER" --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' 2>/dev/null || true)"
+  [ -n "$legacy_volume" ] || fail "无法读取旧数据库容器 $DB_CONTAINER 的数据卷"
+
+  docker stop "$DB_CONTAINER" >/dev/null 2>&1 || true
+  if ! docker volume inspect "$new_volume" >/dev/null 2>&1; then
+    docker volume create --label com.docker.compose.project=opsdev \
+      --label com.docker.compose.volume=pgdata "$new_volume" >/dev/null
+  fi
+  if ! docker run --rm -v "$legacy_volume:/from:ro" -v "$new_volume:/to" alpine:3.20 sh -c 'cp -a /from/. /to/'; then
+    fail "旧数据库数据复制失败"
+  fi
+  if ! docker run --rm -v "$new_volume:/to:ro" alpine:3.20 sh -c 'test -f /to/PG_VERSION'; then
+    fail "新数据库卷校验失败（未找到 PG_VERSION）"
+  fi
+  docker rm -f "$DB_CONTAINER" >/dev/null 2>&1 || true
+  echo "旧数据库迁移完成；原匿名卷保留作为备份。"
+}
+
 if [ "$NO_DB" -eq 0 ]; then
-  if ! command -v docker >/dev/null 2>&1; then
-    echo "未找到 docker。请启动 Docker，或使用 --no-db 连接现有数据库。" >&2
-    exit 1
-  fi
-  if docker inspect "$DB_CONTAINER" >/dev/null 2>&1; then
-    running="$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")"
-    if [ "$running" != "true" ]; then
-      echo "启动数据库容器 $DB_CONTAINER ..."
-      docker start "$DB_CONTAINER" >/dev/null
-    else
-      echo "数据库容器 $DB_CONTAINER 已在运行"
-    fi
-  else
-    echo "创建数据库容器 $DB_CONTAINER (postgres:16-alpine) ..."
-    docker run -d --name "$DB_CONTAINER" \
-      -e "POSTGRES_PASSWORD=$DB_PASSWORD" \
-      -e "POSTGRES_DB=$DB_NAME" \
-      -p "${DB_PORT}:5432" \
-      --restart unless-stopped \
-      postgres:16-alpine >/dev/null
-    DB_CREATED=1
-  fi
+  migrate_legacy_db
+fi
 
-  echo "等待数据库就绪 ..."
-  ready=0
-  for i in $(seq 1 40); do
-    if docker exec "$DB_CONTAINER" pg_isready -U "$DB_USER" >/dev/null 2>&1; then
-      ready=1
-      break
-    fi
-    sleep 1
-  done
-  if [ "$ready" -ne 1 ]; then
-    docker logs --tail 30 "$DB_CONTAINER" >&2 || true
-    echo "数据库未在 40 秒内就绪" >&2
-    exit 1
+export OPS_DB_CONTAINER="$DB_CONTAINER"
+export OPS_DB_NAME="$DB_NAME"
+export OPS_DB_USER="$DB_USER"
+export OPS_DB_PASSWORD="$DB_PASSWORD"
+export OPS_DB_PORT="$DB_PORT"
+export OPS_BACKEND_PORT="$BACKEND_PORT"
+export OPS_FRONTEND_PORT="$FRONTEND_PORT"
+export OPS_BOOTSTRAP_ADMIN_ENABLED="true"
+export OPS_BOOTSTRAP_ADMIN_USERNAME="$BOOTSTRAP_USER"
+export OPS_BOOTSTRAP_ADMIN_PASSWORD="$BOOTSTRAP_PASSWORD"
+export OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME="$BOOTSTRAP_DISPLAY_NAME"
+export OPS_RATE_LIMIT_STORE="$RATE_LIMIT_STORE"
+export OPS_CHECKS_ENABLED="$CHECKS_ENABLED"
+
+if [ "$NO_DB" -eq 1 ]; then
+  if [ -n "${OPS_DB_URL:-}" ]; then
+    export DB_URL="$OPS_DB_URL"
+  else
+    export DB_URL="jdbc:postgresql://host.docker.internal:$DB_PORT/$DB_NAME"
+  fi
+  echo "使用外部数据库：$DB_URL"
+else
+  export DB_URL="jdbc:postgresql://postgres:5432/$DB_NAME"
+fi
+
+COMPOSE=(docker compose -f "$COMPOSE_FILE")
+BUILD_FLAG=(--build)
+if [ "$SKIP_BUILD" -eq 1 ]; then
+  BUILD_FLAG=(--no-build)
+fi
+
+if [ "$FORCE_BUILD" -eq 1 ]; then
+  echo "强制重建镜像 ..."
+  "${COMPOSE[@]}" build --no-cache
+fi
+
+if [ "$NO_DB" -eq 1 ]; then
+  echo "启动 Redis ..."
+  "${COMPOSE[@]}" up -d --wait --wait-timeout 120 redis
+  if [ "$NO_FRONTEND" -eq 1 ]; then
+    echo "启动后端（外部数据库）..."
+    "${COMPOSE[@]}" up -d --no-deps --wait --wait-timeout 300 "${BUILD_FLAG[@]}" backend
+  else
+    echo "启动后端与前端（外部数据库）..."
+    "${COMPOSE[@]}" up -d --no-deps --wait --wait-timeout 300 "${BUILD_FLAG[@]}" backend frontend
   fi
 else
-  echo "已跳过 Docker 数据库启动 (--no-db)"
+  if [ "$NO_FRONTEND" -eq 1 ]; then
+    "${COMPOSE[@]}" stop frontend >/dev/null 2>&1 || true
+  fi
+  SERVICES=(postgres redis backend)
+  if [ "$NO_FRONTEND" -eq 0 ]; then
+    SERVICES+=(frontend)
+  fi
+  echo "构建并启动 Compose 服务：${SERVICES[*]}"
+  "${COMPOSE[@]}" up -d --wait --wait-timeout 300 "${BUILD_FLAG[@]}" "${SERVICES[@]}"
 fi
 
-# ---------- 后端 ----------
-BACKEND_PID_FILE="$RUN_DIR/backend.pid"
-BACKEND_PID="$(read_pid "$BACKEND_PID_FILE" || true)"
-
-if [ -n "$BACKEND_PID" ] && kill -0 "$BACKEND_PID" 2>/dev/null; then
-  echo "后端已在运行 (PID $BACKEND_PID)"
-else
-  rm -f "$BACKEND_PID_FILE"
-  if port_in_use "$BACKEND_PORT"; then
-    echo "端口 $BACKEND_PORT 已被占用，请修改 OPS_BACKEND_PORT" >&2
-    exit 1
-  fi
-
-  JAR="$BACKEND_DIR/target/ops-backend-0.1.0-SNAPSHOT.jar"
-  SHOULD_BUILD=0
-  if [ "$FORCE_BUILD" -eq 1 ]; then
-    SHOULD_BUILD=1
-  elif [ ! -f "$JAR" ]; then
-    SHOULD_BUILD=1
-  else
-    newer="$(find "$BACKEND_DIR/src" "$BACKEND_DIR/pom.xml" "$ROOT_DIR/db/migration" \
-      -newer "$JAR" -print -quit 2>/dev/null || true)"
-    if [ -n "$newer" ]; then
-      SHOULD_BUILD=1
-    fi
-  fi
-
-  if [ "$SKIP_BUILD" -eq 0 ] && [ "$SHOULD_BUILD" -eq 1 ]; then
-    echo "打包后端 ..."
-    (
-      cd "$BACKEND_DIR"
-      if [ -x ./mvnw ]; then
-        ./mvnw -q -DskipTests package
-      else
-        sh ./mvnw -q -DskipTests package
-      fi
-    )
-  fi
-  if [ ! -f "$JAR" ]; then
-    echo "未找到 $JAR；请去掉 --skip-build 或先执行 mvnw package" >&2
-    exit 1
-  fi
-
-  if ! command -v java >/dev/null 2>&1; then
-    echo "未找到 java，请安装 JDK 21 并配置 PATH" >&2
-    exit 1
-  fi
-
-  export DB_URL="jdbc:postgresql://127.0.0.1:$DB_PORT/$DB_NAME"
-  export DB_USER="$DB_USER"
-  export DB_PASSWORD="$DB_PASSWORD"
-  export OPS_BOOTSTRAP_ADMIN_ENABLED="true"
-  export OPS_BOOTSTRAP_ADMIN_USERNAME="$BOOTSTRAP_USER"
-  export OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME="$BOOTSTRAP_DISPLAY_NAME"
-  export OPS_RATE_LIMIT_STORE="${OPS_RATE_LIMIT_STORE:-memory}"
-  export OPS_CHECKS_ENABLED="${OPS_CHECKS_ENABLED:-false}"
-  export OPS_ATTACHMENT_ROOT="$ATTACHMENT_ROOT"
-
-  echo "启动后端 :$BACKEND_PORT ..."
-  if command -v setsid >/dev/null 2>&1; then
-    setsid java -jar "$JAR" --server.port="$BACKEND_PORT" >"$RUN_DIR/backend.log" 2>&1 &
-  else
-    nohup java -jar "$JAR" --server.port="$BACKEND_PORT" >"$RUN_DIR/backend.log" 2>&1 &
-  fi
-  BACKEND_PID=$!
-  echo "$BACKEND_PID" > "$BACKEND_PID_FILE"
-
-  if ! command -v curl >/dev/null 2>&1; then
-    echo "未找到 curl，无法检查后端健康状态" >&2
-  elif ! wait_http "http://127.0.0.1:$BACKEND_PORT/actuator/health" "$BACKEND_PID" "backend" 90; then
-    stop_pid "$BACKEND_PID" "后端"
-    rm -f "$BACKEND_PID_FILE"
-    exit 1
-  fi
-fi
-
-# ---------- 前端 ----------
-if [ "$NO_FRONTEND" -eq 0 ]; then
-  FRONTEND_PID_FILE="$RUN_DIR/frontend.pid"
-  FRONTEND_PID="$(read_pid "$FRONTEND_PID_FILE" || true)"
-
-  if [ -n "$FRONTEND_PID" ] && kill -0 "$FRONTEND_PID" 2>/dev/null; then
-    echo "前端已在运行 (PID $FRONTEND_PID)"
-  else
-    rm -f "$FRONTEND_PID_FILE"
-    if port_in_use "$FRONTEND_PORT"; then
-      echo "端口 $FRONTEND_PORT 已被占用，请修改 OPS_FRONTEND_PORT" >&2
-      exit 1
-    fi
-
-    if ! command -v node >/dev/null 2>&1; then
-      echo "未找到 node，请安装 Node.js 20+" >&2
-      exit 1
-    fi
-    VITE_BIN="$FRONTEND_DIR/node_modules/vite/bin/vite.js"
-    if [ ! -f "$VITE_BIN" ]; then
-      echo "安装前端依赖 ..."
-      (cd "$FRONTEND_DIR" && npm install --no-fund --no-audit)
-    fi
-    if [ ! -f "$VITE_BIN" ]; then
-      echo "未找到 vite；请在 frontend 目录执行 npm install" >&2
-      exit 1
-    fi
-
-    export VITE_PROXY_TARGET="http://127.0.0.1:$BACKEND_PORT"
-    echo "启动前端 http://$FRONTEND_HOST:$FRONTEND_PORT ..."
-    # Run from frontend/ so Vite uses its own root and vite.config.ts; exec keeps the PID stable.
-    if command -v setsid >/dev/null 2>&1; then
-      setsid bash -c 'cd "$1" && exec node "$2" --host "$3" --port "$4"' _ \
-        "$FRONTEND_DIR" "$VITE_BIN" "$FRONTEND_HOST" "$FRONTEND_PORT" \
-        >"$RUN_DIR/frontend.log" 2>&1 &
-    else
-      nohup bash -c 'cd "$1" && exec node "$2" --host "$3" --port "$4"' _ \
-        "$FRONTEND_DIR" "$VITE_BIN" "$FRONTEND_HOST" "$FRONTEND_PORT" \
-        >"$RUN_DIR/frontend.log" 2>&1 &
-    fi
-    FRONTEND_PID=$!
-    echo "$FRONTEND_PID" > "$FRONTEND_PID_FILE"
-
-    if command -v curl >/dev/null 2>&1 && \
-      ! wait_http "http://$FRONTEND_HOST:$FRONTEND_PORT/" "$FRONTEND_PID" "frontend" 30; then
-      stop_pid "$FRONTEND_PID" "前端"
-      stop_pid "$BACKEND_PID" "后端"
-      rm -f "$FRONTEND_PID_FILE" "$BACKEND_PID_FILE"
-      exit 1
-    fi
-  fi
-fi
+trap - EXIT
 
 echo ""
 echo "经营管家开发环境已启动"
-echo "  前端      http://$FRONTEND_HOST:$FRONTEND_PORT"
+echo "  前端      http://127.0.0.1:$FRONTEND_PORT"
 echo "  后端      http://127.0.0.1:$BACKEND_PORT"
 echo "  数据库    127.0.0.1:$DB_PORT/$DB_NAME"
-echo "  日志目录  $RUN_DIR"
 echo "  管理员    $BOOTSTRAP_USER"
-if [ "$GENERATED_PASSWORD" -eq 1 ] || [ "$DB_CREATED" -eq 1 ]; then
+if [ "$GENERATED_PASSWORD" -eq 1 ]; then
   echo "  初始密码  $BOOTSTRAP_PASSWORD  (已保存到 $PASSWORD_FILE)"
 elif [ -f "$PASSWORD_FILE" ]; then
   echo "  初始密码  见 $PASSWORD_FILE（仅库中无用户时生效）"
 fi
 echo "  停止      ./scripts/stop.sh"
+echo "  日志      docker compose logs -f backend"

@@ -13,6 +13,7 @@
 --   8. 增加研发/资本扩展档案、项目进度（P1-10）
 --   9. 增加项目应付、项目折旧、分配合计、预算合计、折旧合计等校验视图（P1-9）
 --  10. 账号增加 auth_version/失败锁定；导入批次增加原文件与期初审核字段（P1-2/3）
+--  11. 合同外委来源关联（OUTSOURCE_OF）与分配金额/比例（V9）
 --
 -- 约定：
 --   - 金额 numeric(18,2)，比例 numeric(9,6)，时间 timestamptz（Asia/Shanghai）
@@ -517,19 +518,31 @@ create table contract_change (
 create index ix_contract_change_contract on contract_change (contract_id, status);
 create index ix_contract_change_status_date on contract_change (status, change_date);
 
--- 补充协议作为独立交易时，与原合同的关系
+-- 合同之间的关联：外委来源（外委 → 承揽）与补充协议/关联预留
 create table contract_relation (
     id                  bigint generated always as identity primary key,
     contract_id         bigint      not null references contract(id),
     related_contract_id bigint      not null references contract(id),
     relation_type       varchar(20) not null
-                        check (relation_type in ('SUPPLEMENT_OF', 'RELATED')),
+                        check (relation_type in ('SUPPLEMENT_OF', 'RELATED', 'OUTSOURCE_OF')),
+    allocated_amount    numeric(18,2),
+    allocated_ratio     numeric(9,6),
     description         varchar(500),
     created_by          bigint references app_user(id),
     created_at          timestamptz not null default now(),
     unique (contract_id, related_contract_id, relation_type),
-    constraint ck_contract_relation_self check (contract_id <> related_contract_id)
+    constraint ck_contract_relation_self check (contract_id <> related_contract_id),
+    constraint ck_contract_relation_amount
+        check (allocated_amount is null or allocated_amount >= 0),
+    constraint ck_contract_relation_ratio
+        check (allocated_ratio is null or (allocated_ratio >= 0 and allocated_ratio <= 1)),
+    constraint ck_contract_relation_allocation
+        check (relation_type <> 'OUTSOURCE_OF'
+               or allocated_amount is not null
+               or allocated_ratio is not null)
 );
+
+create index ix_contract_relation_related on contract_relation (related_contract_id);
 
 -- 履约节点（计划层）
 create table contract_milestone (
@@ -1377,6 +1390,42 @@ where cr.status = 'ACTIVE'
   and cr.reversal_of_id is null
   and (a.purchase_date is null or cr.cost_date >= a.purchase_date);
 
+-- 未关联承揽合同的外委合同（新建时已禁止；用于存量与导入数据）
+create or replace view v_outsource_relation_missing_check as
+select c.id as contract_id, c.contract_code, c.contract_name
+from contract c
+where c.contract_type = 'OUTSOURCE'
+  and c.contract_status <> 'TERMINATED'
+  and not exists (
+      select 1 from contract_relation r
+      where r.contract_id = c.id and r.relation_type = 'OUTSOURCE_OF'
+  );
+
+-- 外委合同与承揽合同没有共同项目的关联（只警告，不阻断）
+create or replace view v_outsource_relation_project_check as
+select r.id as relation_id, r.contract_id as outsourcing_contract_id,
+       r.related_contract_id as contracting_contract_id
+from contract_relation r
+where r.relation_type = 'OUTSOURCE_OF'
+  and not exists (
+      select 1
+      from project_contract_relation po
+      join project_contract_relation pc on pc.project_id = po.project_id
+      where po.contract_id = r.contract_id
+        and pc.contract_id = r.related_contract_id
+  );
+
+-- 外委分配合计超过外委合同有效金额（触发器兜底之外的安全网）
+create or replace view v_contract_relation_allocation_check as
+select r.contract_id,
+       coalesce(sum(coalesce(r.allocated_amount, r.allocated_ratio * v.current_amount)), 0) as allocated_total,
+       v.current_amount
+from contract_relation r
+join v_contract_current_amount v on v.contract_id = r.contract_id
+where r.relation_type = 'OUTSOURCE_OF'
+group by r.contract_id, v.current_amount
+having coalesce(sum(coalesce(r.allocated_amount, r.allocated_ratio * v.current_amount)), 0) > v.current_amount;
+
 -- ------------------------------------------------------------
 -- 工时与人工成本辅助
 -- ------------------------------------------------------------
@@ -1947,6 +1996,14 @@ begin
             raise exception 'contract % allocation % exceeds new original amount %',
                 new.id, v_alloc, v_current;
         end if;
+        select coalesce(sum(coalesce(allocated_amount, allocated_ratio * v_current)), 0)
+        into v_alloc
+        from contract_relation
+        where contract_id = new.id and relation_type = 'OUTSOURCE_OF';
+        if v_alloc > v_current then
+            raise exception 'contract % outsource allocation % exceeds new original amount %',
+                new.id, v_alloc, v_current;
+        end if;
     end if;
     return new;
 end;
@@ -2042,6 +2099,15 @@ begin
             raise exception 'contract % allocation % exceeds current amount %',
                 new.contract_id, v_alloc, v_current;
         end if;
+        select coalesce(sum(coalesce(allocated_amount,
+                                     allocated_ratio * v_current)), 0)
+        into v_alloc
+        from contract_relation
+        where contract_id = new.contract_id and relation_type = 'OUTSOURCE_OF';
+        if v_alloc > v_current then
+            raise exception 'contract % outsource allocation % exceeds current amount %',
+                new.contract_id, v_alloc, v_current;
+        end if;
     end if;
     return new;
 end;
@@ -2049,3 +2115,70 @@ $$;
 
 create trigger trg_contract_change_allocation after insert or update on contract_change
     for each row execute function trg_contract_change_allocation();
+
+-- 外委来源关联的方向与合同状态
+create or replace function trg_contract_relation_type_guard() returns trigger
+language plpgsql as $$
+declare
+    v_source_type varchar(20);
+    v_source_status varchar(20);
+    v_target_type varchar(20);
+    v_target_status varchar(20);
+begin
+    if new.relation_type <> 'OUTSOURCE_OF' then
+        return new;
+    end if;
+    select contract_type, contract_status into v_source_type, v_source_status
+      from contract where id = new.contract_id;
+    select contract_type, contract_status into v_target_type, v_target_status
+      from contract where id = new.related_contract_id;
+    if v_source_type is null or v_target_type is null then
+        raise exception 'contract relation references missing contract';
+    end if;
+    if v_source_type <> 'OUTSOURCE' then
+        raise exception 'contract relation source must be OUTSOURCE';
+    end if;
+    if v_target_type <> 'SALES' then
+        raise exception 'contract relation target must be SALES';
+    end if;
+    if v_source_status = 'TERMINATED' then
+        raise exception 'contract relation source % is TERMINATED', new.contract_id;
+    end if;
+    if v_target_status = 'TERMINATED' then
+        raise exception 'contract relation target % is TERMINATED', new.related_contract_id;
+    end if;
+    return new;
+end;
+$$;
+
+create trigger trg_contract_relation_type_guard
+    before insert or update on contract_relation
+    for each row execute function trg_contract_relation_type_guard();
+
+-- 外委分配合计不得超过外委合同有效金额
+create or replace function trg_contract_relation_allocation_guard() returns trigger
+language plpgsql as $$
+declare
+    v_current numeric(18,2);
+    v_alloc numeric(18,2);
+begin
+    if new.relation_type <> 'OUTSOURCE_OF' then
+        return new;
+    end if;
+    select current_amount into v_current
+      from v_contract_current_amount where contract_id = new.contract_id;
+    select coalesce(sum(coalesce(allocated_amount, allocated_ratio * v_current)), 0)
+      into v_alloc
+      from contract_relation
+     where contract_id = new.contract_id and relation_type = 'OUTSOURCE_OF';
+    if v_alloc > v_current then
+        raise exception 'contract % outsource allocation % exceeds current amount %',
+            new.contract_id, v_alloc, v_current;
+    end if;
+    return new;
+end;
+$$;
+
+create trigger trg_contract_relation_allocation_guard
+    after insert or update on contract_relation
+    for each row execute function trg_contract_relation_allocation_guard();

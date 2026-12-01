@@ -176,6 +176,9 @@ onMounted(async () => {
                   {{ contract.contractName }}
                 </RouterLink>
                 <div class="cell-sub mono">{{ contract.contractCode }}</div>
+                <div v-if="contract.unlinkedOutsource" class="cell-sub">
+                  <span class="tag tag-amber tag-plain">未关联承揽</span>
+                </div>
               </td>
               <td>
                 {{ label(CONTRACT_TYPES, contract.contractType) }} /

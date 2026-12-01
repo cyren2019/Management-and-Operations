@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -56,7 +57,11 @@ public class ContractRepository {
         params.addValue("limit", size);
         params.addValue("offset", (page - 1) * size);
         List<ContractRow> items = jdbc.query("""
-                select c.*, v.current_amount
+                select c.*, v.current_amount,
+                       case when c.contract_type = 'OUTSOURCE' and not exists (
+                           select 1 from contract_relation cr
+                            where cr.contract_id = c.id and cr.relation_type = 'OUTSOURCE_OF'
+                       ) then true else false end as unlinked_outsource
                 from contract c join v_contract_current_amount v on v.contract_id = c.id
                 """ + where + " order by c.updated_at desc limit :limit offset :offset",
                 params, mapper());
@@ -65,7 +70,11 @@ public class ContractRepository {
 
     public Optional<ContractRow> find(long id) {
         List<ContractRow> rows = jdbc.query("""
-                select c.*, v.current_amount
+                select c.*, v.current_amount,
+                       case when c.contract_type = 'OUTSOURCE' and not exists (
+                           select 1 from contract_relation cr
+                            where cr.contract_id = c.id and cr.relation_type = 'OUTSOURCE_OF'
+                       ) then true else false end as unlinked_outsource
                 from contract c join v_contract_current_amount v on v.contract_id = c.id
                 where c.id = :id
                 """, new MapSqlParameterSource("id", id), mapper());
@@ -238,6 +247,97 @@ public class ContractRepository {
                 new MapSqlParameterSource().addValue("contract", contractId).addValue("project", projectId));
     }
 
+    public List<ContractRelationRow> listRelations(long contractId, ScopeContext scope) {
+        StringBuilder where = new StringBuilder(
+                " where r.relation_type = 'OUTSOURCE_OF'" +
+                " and (r.contract_id = :id or r.related_contract_id = :id)");
+        MapSqlParameterSource params = new MapSqlParameterSource("id", contractId);
+        if (!scope.allContracts()) {
+            where.append(" and o.id in (:ids) and c.id in (:ids)");
+            params.addValue("ids", scope.contractIds());
+        }
+        return jdbc.query(relationSelect() + where + " order by c.contract_code, o.contract_code",
+                params, relationMapper());
+    }
+
+    public Optional<ContractRelationRow> findRelation(long outsourcingId, long relationId) {
+        List<ContractRelationRow> rows = jdbc.query(relationSelect() +
+                        " where r.id = :relationId and r.contract_id = :outsourcingId" +
+                        " and r.relation_type = 'OUTSOURCE_OF'",
+                new MapSqlParameterSource()
+                        .addValue("relationId", relationId)
+                        .addValue("outsourcingId", outsourcingId),
+                relationMapper());
+        return rows.stream().findFirst();
+    }
+
+    public Optional<Long> findRelationId(long outsourcingId, long contractingId) {
+        List<Long> rows = jdbc.queryForList("""
+                select id from contract_relation
+                where contract_id = :outsourcing and related_contract_id = :contracting
+                  and relation_type = 'OUTSOURCE_OF'
+                """, new MapSqlParameterSource()
+                        .addValue("outsourcing", outsourcingId)
+                        .addValue("contracting", contractingId), Long.class);
+        return rows.stream().findFirst();
+    }
+
+    public BigDecimal sumRelationAllocation(long outsourcingId, BigDecimal currentAmount, Long excludeRelationId) {
+        String exclude = excludeRelationId == null ? "" : " and id <> :excludeId";
+        MapSqlParameterSource params = new MapSqlParameterSource()
+                .addValue("id", outsourcingId)
+                .addValue("current", currentAmount);
+        if (excludeRelationId != null) {
+            params.addValue("excludeId", excludeRelationId);
+        }
+        BigDecimal sum = jdbc.queryForObject("""
+                select coalesce(sum(coalesce(allocated_amount, allocated_ratio * :current)), 0)
+                from contract_relation
+                where contract_id = :id and relation_type = 'OUTSOURCE_OF'
+                """ + exclude, params, BigDecimal.class);
+        return sum == null ? BigDecimal.ZERO : sum;
+    }
+
+    public void insertRelation(long outsourcingId, long contractingId, BigDecimal amount,
+                               BigDecimal ratio, String description, long userId) {
+        jdbc.update("""
+                insert into contract_relation(contract_id, related_contract_id, relation_type,
+                    allocated_amount, allocated_ratio, description, created_by)
+                values (:outsourcing, :contracting, 'OUTSOURCE_OF', :amount, :ratio, :description, :user)
+                """, new MapSqlParameterSource()
+                .addValue("outsourcing", outsourcingId)
+                .addValue("contracting", contractingId)
+                .addValue("amount", amount, Types.NUMERIC)
+                .addValue("ratio", ratio, Types.NUMERIC)
+                .addValue("description", description)
+                .addValue("user", userId));
+    }
+
+    public int updateRelation(long outsourcingId, long relationId, BigDecimal amount,
+                              BigDecimal ratio, String description) {
+        return jdbc.update("""
+                update contract_relation
+                   set allocated_amount = :amount, allocated_ratio = :ratio, description = :description
+                 where id = :relationId and contract_id = :outsourcing
+                   and relation_type = 'OUTSOURCE_OF'
+                """, new MapSqlParameterSource()
+                .addValue("relationId", relationId)
+                .addValue("outsourcing", outsourcingId)
+                .addValue("amount", amount, Types.NUMERIC)
+                .addValue("ratio", ratio, Types.NUMERIC)
+                .addValue("description", description));
+    }
+
+    public int deleteRelation(long outsourcingId, long relationId) {
+        return jdbc.update("""
+                delete from contract_relation
+                 where id = :relationId and contract_id = :outsourcing
+                   and relation_type = 'OUTSOURCE_OF'
+                """, new MapSqlParameterSource()
+                .addValue("relationId", relationId)
+                .addValue("outsourcing", outsourcingId));
+    }
+
     public List<ContractChangeRow> listChanges(long contractId) {
         return jdbc.query("""
                 select * from contract_change where contract_id = :id order by change_no desc
@@ -330,7 +430,49 @@ public class ContractRepository {
                 rs.getString("remark"),
                 rs.getObject("created_at", OffsetDateTime.class),
                 rs.getObject("updated_at", OffsetDateTime.class),
-                rs.getLong("version"));
+                rs.getLong("version"),
+                rs.getBoolean("unlinked_outsource"));
+    }
+
+    private String relationSelect() {
+        return """
+                select r.id, r.relation_type, r.allocated_amount, r.allocated_ratio,
+                       r.description, r.created_at,
+                       o.id as outsourcing_id, o.contract_code as outsourcing_code,
+                       o.contract_name as outsourcing_name,
+                       c.id as contracting_id, c.contract_code as contracting_code,
+                       c.contract_name as contracting_name,
+                       vo.current_amount as outsourcing_amount,
+                       exists (
+                           select 1
+                           from project_contract_relation po
+                           join project_contract_relation pc on pc.project_id = po.project_id
+                           where po.contract_id = r.contract_id
+                             and pc.contract_id = r.related_contract_id
+                       ) as has_common_project
+                from contract_relation r
+                join contract o on o.id = r.contract_id
+                join contract c on c.id = r.related_contract_id
+                join v_contract_current_amount vo on vo.contract_id = o.id
+                """;
+    }
+
+    private RowMapper<ContractRelationRow> relationMapper() {
+        return (rs, rowNum) -> new ContractRelationRow(
+                rs.getLong("id"),
+                rs.getLong("outsourcing_id"),
+                rs.getString("outsourcing_code"),
+                rs.getString("outsourcing_name"),
+                rs.getLong("contracting_id"),
+                rs.getString("contracting_code"),
+                rs.getString("contracting_name"),
+                rs.getString("relation_type"),
+                rs.getBigDecimal("allocated_amount"),
+                rs.getBigDecimal("allocated_ratio"),
+                rs.getBigDecimal("outsourcing_amount"),
+                rs.getBoolean("has_common_project"),
+                rs.getString("description"),
+                rs.getObject("created_at", OffsetDateTime.class));
     }
 
     private RowMapper<ContractChangeRow> changeMapper() {

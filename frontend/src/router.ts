@@ -56,7 +56,7 @@ const router = createRouter({
       component: () => import('./views/RelationGraphView.vue'),
       meta: {
         title: '关联图谱',
-        permissions: ['project.view', 'contract.view', 'contract.graph'],
+        permissions: ['contract.view', 'contract.graph'],
       },
     },
     {

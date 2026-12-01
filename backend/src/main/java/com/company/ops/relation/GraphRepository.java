@@ -1,6 +1,7 @@
 package com.company.ops.relation;
 
 import com.company.ops.scope.ScopeContext;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -17,88 +18,74 @@ public class GraphRepository {
         this.jdbc = jdbc;
     }
 
-    public List<EdgeRow> edges(ScopeContext projectScope, ScopeContext contractScope,
-                               GraphQuery query, int limit) {
-        if (!hasProjects(projectScope) || !hasContracts(contractScope)) {
+    public List<EdgeRow> edges(ScopeContext scope, GraphQuery query, int limit) {
+        if (!hasContracts(scope)) {
             return List.of();
         }
-        StringBuilder where = new StringBuilder(" where 1 = 1");
+        StringBuilder where = new StringBuilder(" where r.relation_type = 'OUTSOURCE_OF'");
         MapSqlParameterSource params = new MapSqlParameterSource();
-        appendProjectScope(where, params, projectScope);
-        appendContractScope(where, params, contractScope);
-        appendProjectFilters(where, params, query);
-        appendContractFilters(where, params, query);
-        if (query.relationType() != null && !query.relationType().isBlank()) {
-            where.append(" and r.relation_type = :relationType");
-            params.addValue("relationType", query.relationType());
+        appendScope(where, params, scope);
+        if (query.contractStatus() != null && !query.contractStatus().isBlank()) {
+            where.append(" and (o.contract_status = :contractStatus or c.contract_status = :contractStatus)");
+            params.addValue("contractStatus", query.contractStatus());
+        }
+        if (query.ownerId() != null) {
+            where.append(" and (o.owner_id = :ownerId or c.owner_id = :ownerId)");
+            params.addValue("ownerId", query.ownerId());
+        }
+        if (query.contractId() != null) {
+            where.append(" and (o.id = :contractId or c.id = :contractId)");
+            params.addValue("contractId", query.contractId());
         }
         if (query.keyword() != null && !query.keyword().isBlank()) {
-            where.append(" and (p.project_code ilike :keyword or p.project_name ilike :keyword" +
+            where.append(" and (o.contract_code ilike :keyword or o.contract_name ilike :keyword" +
                     " or c.contract_code ilike :keyword or c.contract_name ilike :keyword)");
             params.addValue("keyword", "%" + query.keyword().trim() + "%");
         }
         params.addValue("limit", limit + 1);
         return jdbc.query("""
-                select r.id, r.project_id, r.contract_id, r.relation_type,
-                       r.allocated_amount, r.allocated_ratio,
-                       p.project_code, p.project_name, p.project_type, p.project_status,
-                       c.contract_code, c.contract_name, c.contract_type, c.contract_direction,
-                       c.contract_status, v.current_amount
-                from project_contract_relation r
-                join project p on p.id = r.project_id
-                join contract c on c.id = r.contract_id
-                join v_contract_current_amount v on v.contract_id = c.id
-                """ + where + " order by c.contract_code, p.project_code limit :limit",
-                params, (rs, rowNum) -> new EdgeRow(
-                        rs.getLong("id"),
-                        rs.getLong("project_id"),
-                        rs.getLong("contract_id"),
-                        rs.getString("relation_type"),
-                        rs.getBigDecimal("allocated_amount"),
-                        rs.getBigDecimal("allocated_ratio"),
-                        rs.getString("project_code"),
-                        rs.getString("project_name"),
-                        rs.getString("project_type"),
-                        rs.getString("project_status"),
-                        rs.getString("contract_code"),
-                        rs.getString("contract_name"),
-                        rs.getString("contract_type"),
-                        rs.getString("contract_direction"),
-                        rs.getString("contract_status"),
-                        rs.getBigDecimal("current_amount")));
-    }
-
-    public List<ProjectNodeRow> projects(ScopeContext scope, GraphQuery query, int limit) {
-        if (!hasProjects(scope)) {
-            return List.of();
-        }
-        StringBuilder where = new StringBuilder(" where 1 = 1");
-        MapSqlParameterSource params = new MapSqlParameterSource();
-        appendProjectScope(where, params, scope);
-        appendProjectFilters(where, params, query);
-        if (query.keyword() != null && !query.keyword().isBlank()) {
-            where.append(" and (p.project_code ilike :keyword or p.project_name ilike :keyword)");
-            params.addValue("keyword", "%" + query.keyword().trim() + "%");
-        }
-        params.addValue("limit", limit + 1);
-        return jdbc.query("select p.id, p.project_code, p.project_name, p.project_type, p.project_status " +
-                        "from project p" + where + " order by p.project_code limit :limit",
-                params, (rs, rowNum) -> new ProjectNodeRow(
-                        rs.getLong("id"),
-                        rs.getString("project_code"),
-                        rs.getString("project_name"),
-                        rs.getString("project_type"),
-                        rs.getString("project_status")));
+                select r.id, r.relation_type, r.allocated_amount, r.allocated_ratio, r.description,
+                       o.id as outsourcing_id, o.contract_code as outsourcing_code,
+                       o.contract_name as outsourcing_name, o.contract_type as outsourcing_type,
+                       o.contract_direction as outsourcing_direction,
+                       o.contract_status as outsourcing_status,
+                       vo.current_amount as outsourcing_amount,
+                       c.id as contracting_id, c.contract_code as contracting_code,
+                       c.contract_name as contracting_name, c.contract_type as contracting_type,
+                       c.contract_direction as contracting_direction,
+                       c.contract_status as contracting_status,
+                       vc.current_amount as contracting_amount
+                from contract_relation r
+                join contract o on o.id = r.contract_id
+                join contract c on c.id = r.related_contract_id
+                join v_contract_current_amount vo on vo.contract_id = o.id
+                join v_contract_current_amount vc on vc.contract_id = c.id
+                """ + where + " order by c.contract_code, o.contract_code limit :limit",
+                params, edgeMapper());
     }
 
     public List<ContractNodeRow> contracts(ScopeContext scope, GraphQuery query, int limit) {
         if (!hasContracts(scope)) {
             return List.of();
         }
-        StringBuilder where = new StringBuilder(" where 1 = 1");
+        StringBuilder where = new StringBuilder(" where c.contract_type in ('SALES', 'OUTSOURCE')");
         MapSqlParameterSource params = new MapSqlParameterSource();
-        appendContractScope(where, params, scope);
-        appendContractFilters(where, params, query);
+        if (!scope.allContracts()) {
+            where.append(" and c.id in (:ids)");
+            params.addValue("ids", scope.contractIds());
+        }
+        if (query.contractStatus() != null && !query.contractStatus().isBlank()) {
+            where.append(" and c.contract_status = :contractStatus");
+            params.addValue("contractStatus", query.contractStatus());
+        }
+        if (query.ownerId() != null) {
+            where.append(" and c.owner_id = :ownerId");
+            params.addValue("ownerId", query.ownerId());
+        }
+        if (query.contractId() != null) {
+            where.append(" and c.id = :contractId");
+            params.addValue("contractId", query.contractId());
+        }
         if (query.keyword() != null && !query.keyword().isBlank()) {
             where.append(" and (c.contract_code ilike :keyword or c.contract_name ilike :keyword)");
             params.addValue("keyword", "%" + query.keyword().trim() + "%");
@@ -119,84 +106,49 @@ public class GraphRepository {
                         rs.getBigDecimal("current_amount")));
     }
 
-    private boolean hasProjects(ScopeContext scope) {
-        return scope.allProjects() || !scope.projectIds().isEmpty();
-    }
-
     private boolean hasContracts(ScopeContext scope) {
         return scope.allContracts() || !scope.contractIds().isEmpty();
     }
 
-    private void appendProjectScope(StringBuilder where, MapSqlParameterSource params, ScopeContext scope) {
-        if (!scope.allProjects()) {
-            where.append(" and p.id in (:projectIds)");
-            params.addValue("projectIds", scope.projectIds());
-        }
-    }
-
-    private void appendContractScope(StringBuilder where, MapSqlParameterSource params, ScopeContext scope) {
+    private void appendScope(StringBuilder where, MapSqlParameterSource params, ScopeContext scope) {
         if (!scope.allContracts()) {
-            where.append(" and c.id in (:contractIds)");
-            params.addValue("contractIds", scope.contractIds());
+            where.append(" and o.id in (:ids) and c.id in (:ids)");
+            params.addValue("ids", scope.contractIds());
         }
     }
 
-    private void appendProjectFilters(StringBuilder where, MapSqlParameterSource params, GraphQuery query) {
-        if (query.projectType() != null && !query.projectType().isBlank()) {
-            where.append(" and p.project_type = :projectType");
-            params.addValue("projectType", query.projectType());
-        }
-        if (query.projectStatus() != null && !query.projectStatus().isBlank()) {
-            where.append(" and p.project_status = :projectStatus");
-            params.addValue("projectStatus", query.projectStatus());
-        }
-        if (query.managerId() != null) {
-            where.append(" and p.manager_id = :managerId");
-            params.addValue("managerId", query.managerId());
-        }
-        if (query.projectId() != null) {
-            where.append(" and p.id = :projectId");
-            params.addValue("projectId", query.projectId());
-        }
-        if (query.contractId() != null) {
-            where.append(" and exists (select 1 from project_contract_relation fr" +
-                    " where fr.project_id = p.id and fr.contract_id = :contractId)");
-            params.addValue("contractId", query.contractId());
-        }
+    private RowMapper<EdgeRow> edgeMapper() {
+        return (rs, rowNum) -> new EdgeRow(
+                rs.getLong("id"),
+                rs.getLong("outsourcing_id"),
+                rs.getString("outsourcing_code"),
+                rs.getString("outsourcing_name"),
+                rs.getString("outsourcing_type"),
+                rs.getString("outsourcing_direction"),
+                rs.getString("outsourcing_status"),
+                rs.getBigDecimal("outsourcing_amount"),
+                rs.getLong("contracting_id"),
+                rs.getString("contracting_code"),
+                rs.getString("contracting_name"),
+                rs.getString("contracting_type"),
+                rs.getString("contracting_direction"),
+                rs.getString("contracting_status"),
+                rs.getBigDecimal("contracting_amount"),
+                rs.getString("relation_type"),
+                rs.getBigDecimal("allocated_amount"),
+                rs.getBigDecimal("allocated_ratio"),
+                rs.getString("description"));
     }
 
-    private void appendContractFilters(StringBuilder where, MapSqlParameterSource params, GraphQuery query) {
-        if (query.contractType() != null && !query.contractType().isBlank()) {
-            where.append(" and c.contract_type = :contractType");
-            params.addValue("contractType", query.contractType());
-        }
-        if (query.contractDirection() != null && !query.contractDirection().isBlank()) {
-            where.append(" and c.contract_direction = :contractDirection");
-            params.addValue("contractDirection", query.contractDirection());
-        }
-        if (query.ownerId() != null) {
-            where.append(" and c.owner_id = :ownerId");
-            params.addValue("ownerId", query.ownerId());
-        }
-        if (query.contractId() != null) {
-            where.append(" and c.id = :contractId");
-            params.addValue("contractId", query.contractId());
-        }
-        if (query.projectId() != null) {
-            where.append(" and exists (select 1 from project_contract_relation fr" +
-                    " where fr.contract_id = c.id and fr.project_id = :projectId)");
-            params.addValue("projectId", query.projectId());
-        }
-    }
-
-    public record EdgeRow(long id, long projectId, long contractId, String relationType,
-                          BigDecimal allocatedAmount, BigDecimal allocatedRatio,
-                          String projectCode, String projectName, String projectType, String projectStatus,
-                          String contractCode, String contractName, String contractType,
-                          String contractDirection, String contractStatus, BigDecimal contractAmount) {
-    }
-
-    public record ProjectNodeRow(long id, String code, String name, String type, String status) {
+    public record EdgeRow(long id,
+                          long outsourcingId, String outsourcingCode, String outsourcingName,
+                          String outsourcingType, String outsourcingDirection, String outsourcingStatus,
+                          BigDecimal outsourcingAmount,
+                          long contractingId, String contractingCode, String contractingName,
+                          String contractingType, String contractingDirection, String contractingStatus,
+                          BigDecimal contractingAmount,
+                          String relationType, BigDecimal allocatedAmount, BigDecimal allocatedRatio,
+                          String description) {
     }
 
     public record ContractNodeRow(long id, String code, String name, String type, String direction,

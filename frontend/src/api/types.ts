@@ -102,6 +102,37 @@ export interface Contract {
   createdAt: string
   updatedAt: string
   version: number
+  unlinkedOutsource: boolean
+}
+
+export interface ContractRelation {
+  id: number
+  outsourcingContractId: number
+  outsourcingContractCode: string
+  outsourcingContractName: string
+  contractingContractId: number
+  contractingContractCode: string
+  contractingContractName: string
+  relationType: string
+  allocatedAmount: number | string | null
+  allocatedRatio: number | string | null
+  outsourcingAmount: number | string | null
+  hasCommonProject: boolean
+  description: string | null
+  createdAt: string
+}
+
+export interface ContractRelationInput {
+  relatedContractId: number
+  allocatedAmount?: number | string | null
+  allocatedRatio?: number | string | null
+  description?: string | null
+}
+
+export interface ContractRelationUpdate {
+  allocatedAmount?: number | string | null
+  allocatedRatio?: number | string | null
+  description?: string | null
 }
 
 export interface ContractProject {
@@ -228,7 +259,7 @@ export interface NumberRule {
 
 export interface GraphNode {
   id: string
-  kind: 'PROJECT' | 'CONTRACT'
+  kind: 'CONTRACT'
   bizId: number
   code: string
   name: string
@@ -248,6 +279,7 @@ export interface GraphEdge {
   allocatedRatio: number | string | null
   contractAmount: number | string
   weight: number | string
+  description: string | null
 }
 
 export interface GraphView {

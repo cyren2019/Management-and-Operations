@@ -1,0 +1,9 @@
+.git
+.github
+.run
+backend/target
+frontend/node_modules
+frontend/dist
+docs
+shots
+*.log

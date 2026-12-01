@@ -6,6 +6,7 @@ import type {
   Contract,
   ContractChange,
   ContractProject,
+  ContractRelation,
   Counterparty,
   Project,
   UserLookup,
@@ -36,10 +37,12 @@ const id = Number(route.params.id)
 // Rendered only after a successful load; see ProjectDetailView for the rationale.
 const contract = ref<Contract>(undefined as unknown as Contract)
 const linkedProjects = ref<ContractProject[]>([])
+const linkedRelations = ref<ContractRelation[]>([])
 const changes = ref<ContractChange[]>([])
 const allProjects = ref<Project[]>([])
 const users = ref<UserLookup[]>([])
 const counterparties = ref<Counterparty[]>([])
+const salesContracts = ref<Contract[]>([])
 
 const loading = ref(true)
 const error = ref('')
@@ -64,6 +67,22 @@ const projectForm = reactive({
 })
 const projectBusy = ref(false)
 const removingProject = ref<number | null>(null)
+
+const relationForm = reactive({
+  relatedContractId: 0,
+  allocatedAmount: '' as number | string,
+  allocatedRatio: '' as number | string,
+  description: '',
+})
+const relationBusy = ref(false)
+const removingRelation = ref<number | null>(null)
+const relationEdit = ref<ContractRelation | null>(null)
+const relationEditForm = reactive({
+  allocatedAmount: '' as number | string,
+  allocatedRatio: '' as number | string,
+  description: '',
+})
+const relationEditBusy = ref(false)
 
 const showChange = ref(false)
 const changeForm = reactive({
@@ -95,6 +114,30 @@ const afterAmount = computed(
   () => Number(changeForm.beforeAmount || 0) + Number(changeForm.changeAmount || 0),
 )
 
+const isOutsource = computed(() => contract.value?.contractType === 'OUTSOURCE')
+const isContracting = computed(() => contract.value?.contractType === 'SALES')
+
+function allocationOf(row: ContractRelation): number {
+  if (row.allocatedAmount !== null && row.allocatedAmount !== undefined) {
+    return Number(row.allocatedAmount)
+  }
+  return Number(row.allocatedRatio ?? 0) * Number(row.outsourcingAmount ?? 0)
+}
+
+const relationAllocatedTotal = computed(() =>
+  linkedRelations.value.reduce((sum, row) => sum + allocationOf(row), 0),
+)
+const relationRemaining = computed(
+  () => Number(contract.value?.currentAmount ?? 0) - relationAllocatedTotal.value,
+)
+const linkableSalesContracts = computed(() =>
+  salesContracts.value.filter(
+    (item) =>
+      item.id !== contract.value?.id &&
+      !linkedRelations.value.some((row) => row.contractingContractId === item.id),
+  ),
+)
+
 const relationOptions = computed<Record<string, string>>(() => {
   const type = contract.value?.contractType
   const options: Record<string, string> = {}
@@ -108,6 +151,7 @@ const relationOptions = computed<Record<string, string>>(() => {
 const tabs = computed(() => [
   { key: 'basic', text: '基本信息' },
   { key: 'projects', text: '关联项目' },
+  { key: 'relations', text: '关联合同' },
   { key: 'changes', text: '金额与变更' },
   { key: 'files', text: '文件' },
 ])
@@ -143,11 +187,19 @@ async function load() {
     changeForm.beforeAmount = Number(contract.value.currentAmount)
     const jobs: Promise<unknown>[] = [
       contractApi.projects(id).then((rows) => (linkedProjects.value = rows)),
+      contractApi.relations(id).then((rows) => (linkedRelations.value = rows)),
       contractApi.changes(id).then((rows) => (changes.value = rows)),
       projectApi.list({ size: 200 }).then((page) => (allProjects.value = page.items)),
       userApi.lookup().then((rows) => (users.value = rows)),
       counterpartyApi.list({ size: 200 }).then((page) => (counterparties.value = page.items)),
     ]
+    if (contract.value?.contractType === 'OUTSOURCE') {
+      jobs.push(
+        contractApi
+          .list({ type: 'SALES', size: 200 })
+          .then((page) => (salesContracts.value = page.items)),
+      )
+    }
     await Promise.allSettled(jobs)
   } catch (e) {
     error.value = e instanceof Error ? e.message : '合同加载失败'
@@ -227,6 +279,129 @@ async function removeProject(projectId: number) {
     linkedProjects.value = await contractApi.projects(id)
   } catch (e) {
     toast(e instanceof Error ? e.message : '移除失败', 'error')
+  }
+}
+
+function parseAllocation(
+  amount: number | string,
+  ratio: number | string,
+  current: number,
+): number | null {
+  if (amount !== '') {
+    const value = Number(amount)
+    return Number.isFinite(value) && value >= 0 ? value : null
+  }
+  if (ratio !== '') {
+    const value = Number(ratio)
+    return Number.isFinite(value) && value >= 0 && value <= 1 ? value * current : null
+  }
+  return null
+}
+
+async function addRelation() {
+  if (!relationForm.relatedContractId) {
+    toast('请选择承揽合同', 'error')
+    return
+  }
+  const current = Number(contract.value.currentAmount)
+  const allocation = parseAllocation(
+    relationForm.allocatedAmount,
+    relationForm.allocatedRatio,
+    current,
+  )
+  if (allocation === null) {
+    toast('请填写分配金额或比例', 'error')
+    return
+  }
+  if (relationAllocatedTotal.value + allocation > current) {
+    toast('分配合计不得超过合同有效金额', 'error')
+    return
+  }
+  relationBusy.value = true
+  try {
+    await contractApi.addRelation(id, {
+      relatedContractId: relationForm.relatedContractId,
+      allocatedAmount:
+        relationForm.allocatedAmount === '' ? null : Number(relationForm.allocatedAmount),
+      allocatedRatio:
+        relationForm.allocatedRatio === '' ? null : Number(relationForm.allocatedRatio),
+      description: relationForm.description || null,
+    })
+    toast('承揽合同已关联')
+    relationForm.relatedContractId = 0
+    relationForm.allocatedAmount = ''
+    relationForm.allocatedRatio = ''
+    relationForm.description = ''
+    linkedRelations.value = await contractApi.relations(id)
+    contract.value = await contractApi.get(id)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '关联失败', 'error')
+  } finally {
+    relationBusy.value = false
+  }
+}
+
+function openRelationEdit(row: ContractRelation) {
+  relationEdit.value = row
+  relationEditForm.allocatedAmount =
+    row.allocatedAmount === null || row.allocatedAmount === undefined
+      ? ''
+      : Number(row.allocatedAmount)
+  relationEditForm.allocatedRatio =
+    row.allocatedRatio === null || row.allocatedRatio === undefined
+      ? ''
+      : Number(row.allocatedRatio)
+  relationEditForm.description = row.description ?? ''
+}
+
+async function saveRelationEdit() {
+  const editing = relationEdit.value
+  if (!editing) return
+  const current = Number(contract.value.currentAmount)
+  const allocation = parseAllocation(
+    relationEditForm.allocatedAmount,
+    relationEditForm.allocatedRatio,
+    current,
+  )
+  if (allocation === null) {
+    toast('请填写分配金额或比例', 'error')
+    return
+  }
+  const others = linkedRelations.value
+    .filter((row) => row.id !== editing.id)
+    .reduce((sum, row) => sum + allocationOf(row), 0)
+  if (others + allocation > current) {
+    toast('分配合计不得超过合同有效金额', 'error')
+    return
+  }
+  relationEditBusy.value = true
+  try {
+    await contractApi.updateRelation(id, editing.id, {
+      allocatedAmount:
+        relationEditForm.allocatedAmount === '' ? null : Number(relationEditForm.allocatedAmount),
+      allocatedRatio:
+        relationEditForm.allocatedRatio === '' ? null : Number(relationEditForm.allocatedRatio),
+      description: relationEditForm.description || null,
+    })
+    toast('外委分配已更新')
+    relationEdit.value = null
+    linkedRelations.value = await contractApi.relations(id)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '保存失败', 'error')
+  } finally {
+    relationEditBusy.value = false
+  }
+}
+
+async function removeRelation(row: ContractRelation) {
+  try {
+    await contractApi.removeRelation(id, row.id)
+    toast('关联已解除')
+    removingRelation.value = null
+    linkedRelations.value = await contractApi.relations(id)
+    contract.value = await contractApi.get(id)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '解除失败', 'error')
   }
 }
 
@@ -366,7 +541,7 @@ onMounted(load)
             {{ actionName(target) }}
           </button>
           <button
-            v-if="can('project.view') && can('contract.graph')"
+            v-if="can('contract.graph')"
             class="btn"
             type="button"
             @click="openGraph"
@@ -469,6 +644,9 @@ onMounted(load)
           <div class="inline-note" style="margin-top: 16px">
             合同生效前必须在「关联项目」中添加至少一个项目；有效金额由原始金额与已审核通过的变更共同决定。
           </div>
+          <div v-if="contract.unlinkedOutsource" class="inline-note warn" style="margin-top: 10px">
+            该外委合同尚未关联承揽合同，请在「关联合同」页签补录。
+          </div>
         </div>
 
         <div v-else-if="tab === 'projects'" class="tab-body">
@@ -567,6 +745,160 @@ onMounted(load)
               </button>
             </div>
           </div>
+        </div>
+
+        <div v-else-if="tab === 'relations'" class="tab-body">
+          <div style="display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap">
+            <div>
+              <div class="card-title">合同关联</div>
+              <div v-if="isOutsource" class="card-hint">
+                外委合同关联承揽合同；可见已分配 <MoneyText :value="relationAllocatedTotal" />，剩余可分配
+                <MoneyText :value="relationRemaining" />。列表只显示当前可见的承揽合同，合计以服务端全部关联校验为准。
+              </div>
+              <div v-else-if="isContracting" class="card-hint">
+                只读展示；外委合同在自身详情中维护关联。可见外委合计
+                <MoneyText :value="relationAllocatedTotal" />。
+              </div>
+              <div v-else class="card-hint">只有外委合同可以关联承揽合同。</div>
+            </div>
+          </div>
+
+          <div v-if="linkedRelations.length === 0" class="empty" style="padding: 26px">
+            <strong>{{ isOutsource ? '尚未关联承揽合同' : '暂无关联外委合同' }}</strong>
+            <template v-if="isOutsource">新建外委合同时应关联承揽合同；也可在此补录。</template>
+            <template v-else>外委合同在自身详情中建立关联后，这里会显示。</template>
+          </div>
+          <div v-else class="table-wrap" style="margin-top: 12px">
+            <table class="data" style="min-width: 820px">
+              <thead>
+                <tr>
+                  <th>{{ isOutsource ? '承揽合同' : '外委合同' }}</th>
+                  <th v-if="!isOutsource" class="num">外委合同金额</th>
+                  <th class="num">分配金额</th>
+                  <th class="num">分配比例</th>
+                  <th>说明</th>
+                  <th v-if="isOutsource" style="text-align: right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in linkedRelations" :key="row.id">
+                  <td>
+                    <RouterLink
+                      v-if="isOutsource"
+                      :to="`/contracts/${row.contractingContractId}`"
+                      class="cell-main"
+                    >
+                      {{ row.contractingContractName }}
+                    </RouterLink>
+                    <RouterLink
+                      v-else
+                      :to="`/contracts/${row.outsourcingContractId}`"
+                      class="cell-main"
+                    >
+                      {{ row.outsourcingContractName }}
+                    </RouterLink>
+                    <div class="cell-sub mono">
+                      {{ isOutsource ? row.contractingContractCode : row.outsourcingContractCode }}
+                    </div>
+                    <div v-if="!row.hasCommonProject" class="cell-sub">
+                      <span class="tag tag-amber tag-plain">无共同项目</span>
+                    </div>
+                  </td>
+                  <td v-if="!isOutsource" class="num">
+                    <MoneyText :value="row.outsourcingAmount" />
+                  </td>
+                  <td class="num"><MoneyText :value="allocationOf(row)" /></td>
+                  <td class="num">
+                    {{
+                      row.allocatedRatio === null || row.allocatedRatio === undefined
+                        ? '—'
+                        : `${(Number(row.allocatedRatio) * 100).toFixed(2)}%`
+                    }}
+                  </td>
+                  <td class="cell-sub">{{ row.description || '—' }}</td>
+                  <td v-if="isOutsource">
+                    <div class="row-actions">
+                      <template
+                        v-if="can('contract.update') && contract.contractStatus !== 'TERMINATED'"
+                      >
+                        <button class="btn btn-sm btn-ghost" type="button" @click="openRelationEdit(row)">
+                          编辑
+                        </button>
+                        <template v-if="removingRelation === row.id">
+                          <button class="btn btn-sm btn-danger" type="button" @click="removeRelation(row)">
+                            确认解除
+                          </button>
+                          <button class="btn btn-sm" type="button" @click="removingRelation = null">
+                            取消
+                          </button>
+                        </template>
+                        <button
+                          v-else
+                          class="btn btn-sm btn-ghost"
+                          type="button"
+                          @click="removingRelation = row.id"
+                        >
+                          解除
+                        </button>
+                      </template>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <template v-if="isOutsource">
+            <div
+              v-if="can('contract.update') && contract.contractStatus !== 'TERMINATED'"
+              class="form-grid"
+              style="margin-top: 16px; align-items: end"
+            >
+              <div class="field">
+                <label>承揽合同</label>
+                <select v-model="relationForm.relatedContractId" class="select">
+                  <option :value="0">选择承揽合同</option>
+                  <option v-for="item in linkableSalesContracts" :key="item.id" :value="item.id">
+                    {{ item.contractCode }} {{ item.contractName }}
+                  </option>
+                </select>
+              </div>
+              <div class="field">
+                <label>分配金额</label>
+                <input
+                  v-model="relationForm.allocatedAmount"
+                  class="input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                />
+              </div>
+              <div class="field">
+                <label>分配比例</label>
+                <input
+                  v-model="relationForm.allocatedRatio"
+                  class="input"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.000001"
+                  placeholder="0-1"
+                />
+              </div>
+              <div class="field">
+                <label>说明</label>
+                <input v-model="relationForm.description" class="input" maxlength="500" />
+              </div>
+              <div class="field">
+                <button class="btn" type="button" :disabled="relationBusy" @click="addRelation">
+                  {{ relationBusy ? '关联中…' : '关联承揽合同' }}
+                </button>
+              </div>
+            </div>
+            <div class="inline-note" style="margin-top: 16px">
+              分配金额优先；只填比例时按外委合同有效金额折算；合计不得超过有效金额。
+            </div>
+          </template>
         </div>
 
         <div v-else-if="tab === 'changes'" class="tab-body">
@@ -750,6 +1082,46 @@ onMounted(load)
           <button class="btn" type="button" @click="showChange = false">取消</button>
           <button class="btn btn-primary" type="button" :disabled="changeBusy" @click="saveChange">
             {{ changeBusy ? '保存中…' : '保存变更' }}
+          </button>
+        </template>
+      </Modal>
+
+      <Modal :open="relationEdit !== null" title="编辑外委分配" @close="relationEdit = null">
+        <div class="form-grid">
+          <div class="field">
+            <label>分配金额</label>
+            <input
+              v-model="relationEditForm.allocatedAmount"
+              class="input"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </div>
+          <div class="field">
+            <label>分配比例</label>
+            <input
+              v-model="relationEditForm.allocatedRatio"
+              class="input"
+              type="number"
+              min="0"
+              max="1"
+              step="0.000001"
+              placeholder="0-1"
+            />
+          </div>
+          <div class="field full">
+            <label>说明</label>
+            <textarea v-model="relationEditForm.description" class="input" maxlength="500" />
+          </div>
+        </div>
+        <div class="inline-note" style="margin-top: 14px">
+          分配金额优先；只填比例时按外委合同有效金额折算；合计不得超过有效金额。
+        </div>
+        <template #footer>
+          <button class="btn" type="button" @click="relationEdit = null">取消</button>
+          <button class="btn btn-primary" type="button" :disabled="relationEditBusy" @click="saveRelationEdit">
+            {{ relationEditBusy ? '保存中…' : '保存' }}
           </button>
         </template>
       </Modal>

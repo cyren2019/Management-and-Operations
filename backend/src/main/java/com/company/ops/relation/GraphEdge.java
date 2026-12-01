@@ -3,7 +3,8 @@ package com.company.ops.relation;
 import java.math.BigDecimal;
 
 /**
- * 项目-合同关联边。weight 为分配金额；未填金额时按分配比例 × 合同有效金额折算。
+ * 合同之间的外委来源边。source 为外委合同，target 为承揽合同；
+ * weight 为外委分配金额，未填金额时按分配比例 × 外委合同有效金额折算。
  */
 public record GraphEdge(
         String id,
@@ -14,5 +15,6 @@ public record GraphEdge(
         BigDecimal allocatedAmount,
         BigDecimal allocatedRatio,
         BigDecimal contractAmount,
-        BigDecimal weight) {
+        BigDecimal weight,
+        String description) {
 }

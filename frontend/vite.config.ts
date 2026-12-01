@@ -10,6 +10,10 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       port: 8089,
+      watch: {
+        // Docker Desktop 的 bind mount 在部分平台上收不到 inotify 事件，用轮询保证热更新。
+        usePolling: env.VITE_USE_POLLING === 'true',
+      },
       proxy: {
         '/api': {
           target: env.VITE_PROXY_TARGET || 'http://localhost:10080',

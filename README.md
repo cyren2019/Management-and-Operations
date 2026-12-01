@@ -8,6 +8,8 @@
 
 ## 本地启动
 
+前置只有 Docker Desktop / Docker Engine（含 Compose v2），不再需要本机 JDK 或 Node.js。
+
 Windows（PowerShell）：
 
 ```powershell
@@ -21,11 +23,11 @@ chmod +x scripts/*.sh
 ./scripts/start.sh
 ```
 
-脚本会拉起 PostgreSQL 容器（55433）、后端（10080）和前端（8089），首次启动自动生成管理员密码并保存到 `.run/admin-password.txt`。停止、端口/数据库配置与日志说明见 [scripts/README.md](scripts/README.md)。
+脚本用 Docker Compose 拉起 PostgreSQL（55433）、Redis（容器内）、后端（10080）和 Vite 前端（8089），首次启动自动生成管理员密码并保存到 `.run/admin-password.txt`。也可以直接执行 `docker compose up -d --build`。停止、端口/数据库配置、日志与热更新说明见 [scripts/README.md](scripts/README.md)。
 
 ```powershell
 .\scripts\stop.ps1            # 停服务，保留数据库数据
-.\scripts\stop.ps1 -RemoveDb  # 连数据库容器一起删除
+.\scripts\stop.ps1 -RemoveDb  # 删除数据库数据卷
 ```
 
 ## 设计文档
@@ -44,9 +46,9 @@ chmod +x scripts/*.sh
 
 - [db/schema.sql](db/schema.sql)：PostgreSQL 16 结构基线（设计参考）
 - [db/seed.sql](db/seed.sql)：部门、角色、权限目录、字典、编号规则
-- [db/migration/](db/migration/README.md)：Flyway V1–V8 可执行迁移
+- [db/migration/](db/migration/README.md)：Flyway V1–V10 可执行迁移
 - [db/tests/smoke.sql](db/tests/smoke.sql)：视图、状态机、asOf、红冲、禁删与资本化守卫的冒烟脚本
-- [backend/](backend/README.md)：M1 后端（scope、认证/会话、用户与角色、项目与进度、合同、附件、审计脱敏、登录限速、日检、V6/V7 写入守卫）
-- [frontend/](frontend/README.md)：Vue 3 + Vite 前端（登录/改密、驾驶舱台账概览、项目与进度、合同与变更、项目-合同关联图谱、往来单位、附件、用户与角色、字典与编号规则）
+- [backend/](backend/README.md)：M1 后端（scope、认证/会话、用户与角色、项目与进度、合同与合同关联、附件、审计脱敏、登录限速、日检、V6–V10 写入守卫/外委关联）
+- [frontend/](frontend/README.md)：Vue 3 + Vite 前端（登录/改密、驾驶舱台账概览、项目与进度、合同与变更、合同关联图谱（外委→承揽）、往来单位、附件、用户与角色、字典与编号规则）
 
-> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V8 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（关联/变更审批）、往来单位（自动编码）、关联图谱、附件、字典与编号规则、审计与审批记录；41 个后端测试全部通过。Vue 3 前端已落地，生产构建通过，并在临时 PostgreSQL + 后端 jar 上完成登录/强制改密、项目创建与进度、合同创建/关联/生效/变更提交、客户与附件的端到端验证。剩余：期间指标 Mapper、导入主数据撤销路径，以及成本/资金/研发/资产/经营分析页面。详见 [评审报告](docs/design/07-review-report.md)、[backend/README.md](backend/README.md) 与 [frontend/README.md](frontend/README.md)。
+> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V10 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（项目关联/外委来源关联/变更审批）、往来单位（自动编码）、合同关联图谱、附件、字典与编号规则、审计与审批记录；43 个后端测试全部通过。Vue 3 前端已落地，生产构建通过；本地运行改为 Docker Compose（PostgreSQL + Redis + 后端 + Vite 前端），旧库数据迁移、健康检查与反向代理验证通过。剩余：期间指标 Mapper、导入主数据撤销路径，以及成本/资金/研发/资产/经营分析页面。详见 [评审报告](docs/design/07-review-report.md)、[backend/README.md](backend/README.md) 与 [frontend/README.md](frontend/README.md)。

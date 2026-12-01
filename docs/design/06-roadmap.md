@@ -8,7 +8,7 @@
 
 - P1-1 至 P1-10 在设计与 schema 中已关闭（见 [07-review-report.md](07-review-report.md) 修订状态）；
 - 定向复审（领域/schema、指标、权限安全）无新增 P1；
-- `schema.sql` 与 `seed.sql` 在 PostgreSQL 16 上执行通过（2026-12-01 已验证；Flyway V1–V8 + [smoke.sql](../../db/tests/smoke.sql) 通过）；
+- `schema.sql` 与 `seed.sql` 在 PostgreSQL 16 上执行通过（2026-12-01 已验证；Flyway V1–V10 + [smoke.sql](../../db/tests/smoke.sql) 通过）；
 - scope 模块、写路径守卫、DB 应用角色、审计脱敏、登录限速、归档/终止写入守卫、日检已落地；登录/CSRF、项目、合同、往来单位、字典 API 已实现；`backend/run-tests.ps1` 30 tests 通过。
 
 ## 1. 交付策略

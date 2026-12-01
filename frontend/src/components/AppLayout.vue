@@ -28,7 +28,7 @@ const groups = computed(() =>
         {
           to: '/relations',
           text: '关联图谱',
-          show: can('project.view') && can('contract.view') && can('contract.graph'),
+          show: can('contract.view') && can('contract.graph'),
         },
       ],
     },

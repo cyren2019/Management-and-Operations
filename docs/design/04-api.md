@@ -40,7 +40,7 @@
 
 | HTTP | 场景 | 业务码示例 |
 |---|---|---|
-| 400 | 参数/业务校验失败 | `VALIDATION_ERROR`、`ALLOCATION_EXCEEDED`、`BUDGET_SUM_MISMATCH` |
+| 400 | 参数/业务校验失败 | `VALIDATION_ERROR`、`ALLOCATION_EXCEEDED`、`RELATION_REQUIRED`、`RELATION_ALLOCATION_EXCEEDED`、`RELATION_TYPE_MISMATCH`、`BUDGET_SUM_MISMATCH` |
 | 401 | 未登录/会话过期 | `UNAUTHENTICATED` |
 | 403 | 无权限/CSRF 失败/强制改密 | `FORBIDDEN`、`CSRF_INVALID`、`PASSWORD_CHANGE_REQUIRED` |
 | 404 | 对象不存在或越权（不泄露存在性） | `NOT_FOUND` |
@@ -135,8 +135,10 @@
 | POST | `/contracts/{id}/milestones` | 新增节点 | `milestone.manage` |
 | PUT | `/contracts/{id}/milestones/{milestoneId}` | 编辑节点 | `milestone.manage` |
 | DELETE | `/contracts/{id}/milestones/{milestoneId}` | 删除节点（未发生收付款关联时） | `milestone.manage` |
-| GET | `/contracts/{id}/relations` | 关联合同（补充/关联） | `contract.view` |
-| POST | `/contracts/{id}/relations` | 新增关联 | `contract.update` |
+| GET | `/contracts/{id}/relations` | 合同关联；外委合同返回关联承揽合同及分配，承揽合同只读返回关联外委 | `contract.view` |
+| POST | `/contracts/{id}/relations` | 外委合同新增承揽关联 `{relatedContractId, allocatedAmount?, allocatedRatio?, description?}` | `contract.update` |
+| PUT | `/contracts/{id}/relations/{relationId}` | 编辑外委分配金额/比例与说明 | `contract.update` |
+| DELETE | `/contracts/{id}/relations/{relationId}` | 解除关联 | `contract.update` |
 | GET | `/contracts/{id}/settlements` | 结算记录列表 | `contract.view` |
 | POST | `/contracts/{id}/settlements` | 新增结算 `{settlementDate, amount, stage, basis}` | `settlement.manage` |
 | PUT | `/contracts/{id}/settlements/{settlementId}` | 编辑 ACTIVE 结算 | `settlement.manage` |
@@ -146,17 +148,17 @@
 | GET | `/contracts/{id}/approvals` | 合同变更审批历史 | `approval.view` |
 | GET | `/contracts/export` | 导出合同台账 | `contract.export` |
 
-合同请求字段（v1.1）：`contractType`、`contractDirection`、`customerId`（收入合同必填）、`supplierId`（支出合同必填）、`originalAmount`、`taxStatus`、`ownerId` 等。`customerId` 与 `supplierId` 不得同时存在。
+合同请求字段（v1.1）：`contractType`、`contractDirection`、`customerId`（收入合同必填）、`supplierId`（支出合同必填）、`originalAmount`、`taxStatus`、`ownerId` 等。`customerId` 与 `supplierId` 不得同时存在。新建外委合同时可带 `relations: [{relatedContractId, allocatedAmount?, allocatedRatio?, description?}]`，至少一条，服务端与合同创建在同一事务写入；`PUT /contracts/{id}` 不接收 `relations`，关联调整走 `/relations` 子资源。
 
 ## 6. 关联图谱
 
 | 方法 | 路径 | 说明 | 权限 |
 |---|---|---|---|
-| GET | `/relations/graph` | 项目-合同全局关联图；返回 `nodes/edges/truncated` | `project.view` + `contract.view` + `contract.graph` |
+| GET | `/relations/graph` | 合同-合同全局关联图（承揽/外委）；返回 `nodes/edges/truncated` | `contract.view` + `contract.graph` |
 
-查询参数：`keyword`、`projectType`、`projectStatus`、`contractType`、`contractDirection`、`relationType`、`managerId`、`ownerId`、`projectId`、`contractId`、`includeIsolated`（默认 `false`）。节点上限 200、边上限 500，超出时 `truncated=true`；节点与边均按数据范围过滤。
+查询参数：`keyword`、`contractStatus`、`ownerId`、`contractId`（聚焦一份合同）、`includeIsolated`（默认 `false`，只返回至少有一条合同关联的合同）。节点上限 200、边上限 500，超出时 `truncated=true`；节点与边均按合同数据范围过滤，边两端合同都可见才返回。合同类型由双列布局固定区分（承揽/外委），不再作为筛选条件。
 
-节点结构：
+节点结构（只有合同节点）：
 
 ```json
 {
@@ -164,15 +166,15 @@
   "kind": "CONTRACT",
   "bizId": 123,
   "code": "HT20260001",
-  "name": "XX 系统建设合同",
-  "subType": "SALES",
+  "name": "XX 外委合同",
+  "subType": "OUTSOURCE",
   "status": "ACTIVE",
-  "direction": "IN",
-  "amount": "1000000.00"
+  "direction": "OUT",
+  "amount": "600000.00"
 }
 ```
 
-边结构：`{id, relationId, source, target, relationType, allocatedAmount, allocatedRatio, contractAmount, weight}`；`weight` 为分配金额，未填金额时按 `allocatedRatio × contractAmount` 折算。
+边结构：`{id, relationId, source, target, relationType, allocatedAmount, allocatedRatio, contractAmount, weight, description}`；`source` 为外委合同，`target` 为承揽合同，`relationType` 固定 `OUTSOURCE_OF`；`contractAmount` 为外委合同有效金额，`weight` 为外委分配金额，未填金额时按 `allocatedRatio × contractAmount` 折算。
 
 以下合同中心/项目中心图谱接口为后续迭代规划，当前未实现：
 

@@ -2,7 +2,17 @@
 
 Vue 3 + Vite + TypeScript 单页应用，覆盖 M1 已落地的后端能力：登录与会话、项目与进度、合同与变更、往来单位、附件、用户与角色、数据字典。
 
-## 开发
+## Docker（默认开发方式）
+
+根目录的 Docker Compose 会启动 Vite dev server 容器，源码目录 bind mount，支持热更新：
+
+```powershell
+.\scripts\start.ps1
+```
+
+前端容器监听 8089，`/api` 代理到 `http://backend:10080`；Docker Desktop 下启用轮询。修改 `package.json` / `package-lock.json` 后需要 `.\scripts\start.ps1 -ForceBuild`。
+
+## 本机开发（只调前端时可用）
 
 ```bash
 cd frontend
@@ -34,8 +44,8 @@ npm run preview    # http://localhost:8089
 | `/change-password` | 强制/主动改密 | 登录 |
 | `/dashboard` | 经营驾驶舱（台账概览） | `dashboard.view` |
 | `/projects`、`/projects/:id` | 项目列表、详情（基本信息 / 成员关系 / 进度 / 关联合同 / 文件） | `project.view` |
-| `/contracts`、`/contracts/:id` | 合同列表、详情（基本信息 / 项目分配 / 变更审批 / 文件） | `contract.view` |
-| `/relations` | 项目-合同关联图谱（筛选、聚焦、节点/边抽屉） | `project.view` + `contract.view` + `contract.graph` |
+| `/contracts`、`/contracts/:id` | 合同列表、详情（基本信息 / 项目分配 / 关联合同 / 变更审批 / 文件） | `contract.view` |
+| `/relations` | 合同关联图谱（承揽/外委，筛选、聚焦、节点/边抽屉） | `contract.view` + `contract.graph` |
 | `/system/users` | 用户管理、重置密码、强制下线、会话查看 | `system.user` |
 | `/system/roles` | 角色权限矩阵 | `system.user` |
 | `/system/counterparties` | 往来单位 | `contract.view` |

@@ -76,6 +76,35 @@ public class ContractController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/{id}/relations")
+    @PreAuthorize("hasAuthority('contract.view')")
+    public List<ContractRelationRow> relations(@PathVariable long id) {
+        return service.relations(id);
+    }
+
+    @PostMapping("/{id}/relations")
+    @PreAuthorize("hasAuthority('contract.update')")
+    public ResponseEntity<Void> addRelation(@PathVariable long id,
+                                            @Valid @RequestBody ContractRelationRequest request) {
+        service.addRelation(id, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/relations/{relationId}")
+    @PreAuthorize("hasAuthority('contract.update')")
+    public ResponseEntity<Void> updateRelation(@PathVariable long id, @PathVariable long relationId,
+                                               @Valid @RequestBody UpdateContractRelationRequest request) {
+        service.updateRelation(id, relationId, request);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/relations/{relationId}")
+    @PreAuthorize("hasAuthority('contract.update')")
+    public ResponseEntity<Void> removeRelation(@PathVariable long id, @PathVariable long relationId) {
+        service.removeRelation(id, relationId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}/changes")
     @PreAuthorize("hasAuthority('contract.view')")
     public List<ContractChangeRow> changes(@PathVariable long id) {

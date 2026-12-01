@@ -281,7 +281,7 @@ flowchart TB
 
 ## 9. 工程规范
 
-- Flyway `V{n}__{desc}.sql`；迁移文件内不写 `BEGIN/COMMIT`，由 Flyway 管理事务；历史数据导入单独迁移，导入后重置 identity 序列。基线已拆为 V1–V8（core / project-contract-budget-cost / fund-rd-views / triggers / seed / db-app-role / archive-terminate-guards / counterparty-auto-code），并在 PostgreSQL 16 上按序执行通过。
+- Flyway `V{n}__{desc}.sql`；迁移文件内不写 `BEGIN/COMMIT`，由 Flyway 管理事务；历史数据导入单独迁移，导入后重置 identity 序列。基线已拆为 V1–V10（core / project-contract-budget-cost / fund-rd-views / triggers / seed / db-app-role / archive-terminate-guards / counterparty-auto-code / contract-relation-outsource-of / outsource-relation-checks），并在 PostgreSQL 16 上按序执行通过。
 - API 错误：RFC 7807 `application/problem+json`，含 `code`、`detail`、`fieldErrors`。
 - 测试：单元覆盖金额/范围/状态机/导入；集成用 Testcontainers；端到端覆盖关键链路；权限矩阵与越权 404 必须有矩阵测试。
 - 代码质量：后端 Spotless + Checkstyle + ArchUnit；前端 ESLint + Prettier；CI 通过编译、单测、迁移校验。

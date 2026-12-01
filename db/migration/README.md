@@ -1,6 +1,6 @@
 # Flyway 迁移
 
-本目录是数据库的可执行基线，按 V1 → V8 顺序执行。`db/schema.sql` 与 `db/seed.sql` 是设计基线，内容与 V1–V5 对应；V6/V7 是应用角色与写入守卫。从 M1 起，结构变更只新增迁移文件，不再直接改已有版本。
+本目录是数据库的可执行基线，按 V1 → V10 顺序执行。`db/schema.sql` 与 `db/seed.sql` 是设计基线，内容与 V1–V5 对应；V6/V7 是应用角色与写入守卫，V8/V9/V10 是编码、外委来源关联与日检视图。从 M1 起，结构变更只新增迁移文件，不再直接改已有版本。
 
 | 版本 | 内容 |
 |---|---|
@@ -12,11 +12,13 @@
 | V6 | 应用数据库角色 `ops_app`：台账禁删、审计/审批只追加、全库禁 TRUNCATE |
 | V7 | 归档项目/终止合同的业务写入守卫；合同收付款作为唯一例外 |
 | V8 | 往来单位编号规则（`WL` + 年份 + 4 位），按历史同格式编码初始化序列 |
+| V9 | 合同之间的外委来源关联：`contract_relation` 增加 `OUTSOURCE_OF`、分配金额/比例列、方向与分配合计触发器 |
+| V10 | 外委来源关联的日检视图：未关联承揽、无共同项目、分配合计安全网 |
 
 ## 规则
 
 - 迁移文件不写 `BEGIN` / `COMMIT`，由 Flyway 管理事务。
-- 不在 V1–V8 中直接改结构；后续变更从 `V9__...sql` 开始，一次迁移一个主题。
+- 不在 V1–V10 中直接改结构；后续变更从 `V11__...sql` 开始，一次迁移一个主题。
 - `V5__seed.sql` 是参考数据，使用 `on conflict do nothing` 可重复执行；初始管理员账号由安装脚本生成，首次登录强制改密。
 - 无物理删除：财务台账用 `VOID`/红冲，主数据用归档/终止；迁移里已有禁删与禁 TRUNCATE 触发器。
 - 禁用 Flyway `clean`；生产环境只允许 forward migration。
@@ -25,7 +27,7 @@
 
 2026-12-01 在 `postgres:16-alpine` 上：
 
-1. 新建空数据库，按 V1 → V8 顺序执行，全部成功。
+1. 新建空数据库，按 V1 → V10 顺序执行，全部成功。
 2. 在迁移后的数据库执行 [db/tests/smoke.sql](../tests/smoke.sql)，覆盖：
    - 合同 DRAFT → 关联项目 → ACTIVE；
    - 合同变更、预算、收入确认的 DRAFT → SUBMITTED → APPROVED/CONFIRMED；
@@ -34,7 +36,7 @@
    - `asOf` 历史余额与“asOf 后作废”的还原；
    - 直接插入 APPROVED、删除成本、改已确认收入、TRUNCATE 预算明细、删除最后一条项目关联、有变更后改合同原额、资产形成后再录非资本化采购成本等预期失败场景。
 
-后端集成测试（`backend/run-tests.ps1`）会启动临时 PostgreSQL，由 Flyway 执行 V1–V8，再跑 scope、登录/CSRF/会话、用户与角色、项目/进度/合同/往来单位/附件 API、审计、限速、写入守卫与日检测试；最近一次 40 tests, 0 failures / 0 errors。
+后端集成测试会启动临时 PostgreSQL，由 Flyway 执行 V1–V10，再跑 scope、登录/CSRF/会话、用户与角色、项目/进度/合同/往来单位/附件 API、合同外委关联、审计、限速、写入守卫与日检测试；最近一次 43 tests, 0 failures / 0 errors。V9 的外委关联规则由 `ContractRelationIT` 与 `RelationGraphIT` 覆盖，V10 的日检视图由 `DailyCheckServiceIT` 覆盖。
 
 ## 本地执行
 

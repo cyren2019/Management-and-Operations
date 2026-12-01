@@ -29,52 +29,44 @@ public class GraphService {
     }
 
     public GraphView graph(GraphQuery query) {
-        ScopeContext projectScope = scopeService.context(CurrentUser.id(), Module.PROJECT);
-        ScopeContext contractScope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
+        ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
 
-        List<GraphRepository.EdgeRow> edgeRows = repository.edges(
-                projectScope, contractScope, query, MAX_EDGES);
+        List<GraphRepository.EdgeRow> edgeRows = repository.edges(scope, query, MAX_EDGES);
         boolean truncated = edgeRows.size() > MAX_EDGES;
 
         Map<String, GraphNode> nodes = new LinkedHashMap<>();
         List<GraphEdge> edges = new ArrayList<>();
         for (GraphRepository.EdgeRow row : edgeRows.subList(0, Math.min(edgeRows.size(), MAX_EDGES))) {
-            String projectNodeId = projectNodeId(row.projectId());
-            String contractNodeId = contractNodeId(row.contractId());
-            nodes.putIfAbsent(projectNodeId, new GraphNode(
-                    projectNodeId, "PROJECT", row.projectId(), row.projectCode(), row.projectName(),
-                    row.projectType(), row.projectStatus(), null, null));
-            nodes.putIfAbsent(contractNodeId, new GraphNode(
-                    contractNodeId, "CONTRACT", row.contractId(), row.contractCode(), row.contractName(),
-                    row.contractType(), row.contractStatus(), row.contractDirection(), row.contractAmount()));
-            edges.add(toEdge(row, projectNodeId, contractNodeId));
+            String outsourcingNodeId = contractNodeId(row.outsourcingId());
+            String contractingNodeId = contractNodeId(row.contractingId());
+            nodes.putIfAbsent(outsourcingNodeId, new GraphNode(
+                    outsourcingNodeId, "CONTRACT", row.outsourcingId(), row.outsourcingCode(),
+                    row.outsourcingName(), row.outsourcingType(), row.outsourcingStatus(),
+                    row.outsourcingDirection(), row.outsourcingAmount()));
+            nodes.putIfAbsent(contractingNodeId, new GraphNode(
+                    contractingNodeId, "CONTRACT", row.contractingId(), row.contractingCode(),
+                    row.contractingName(), row.contractingType(), row.contractingStatus(),
+                    row.contractingDirection(), row.contractingAmount()));
+            edges.add(toEdge(row, outsourcingNodeId, contractingNodeId));
         }
 
         if (query.includeIsolated()) {
-            List<GraphRepository.ProjectNodeRow> projects =
-                    repository.projects(projectScope, query, MAX_NODES);
             List<GraphRepository.ContractNodeRow> contracts =
-                    repository.contracts(contractScope, query, MAX_NODES);
-            truncated = truncated || projects.size() > MAX_NODES || contracts.size() > MAX_NODES;
-            for (GraphRepository.ProjectNodeRow row : projects.subList(0, Math.min(projects.size(), MAX_NODES))) {
-                nodes.putIfAbsent(projectNodeId(row.id()), new GraphNode(
-                        projectNodeId(row.id()), "PROJECT", row.id(), row.code(), row.name(),
-                        row.type(), row.status(), null, null));
-            }
+                    repository.contracts(scope, query, MAX_NODES);
+            truncated = truncated || contracts.size() > MAX_NODES;
             for (GraphRepository.ContractNodeRow row : contracts.subList(0, Math.min(contracts.size(), MAX_NODES))) {
-                nodes.putIfAbsent(contractNodeId(row.id()), new GraphNode(
-                        contractNodeId(row.id()), "CONTRACT", row.id(), row.code(), row.name(),
+                String nodeId = contractNodeId(row.id());
+                nodes.putIfAbsent(nodeId, new GraphNode(
+                        nodeId, "CONTRACT", row.id(), row.code(), row.name(),
                         row.type(), row.status(), row.direction(), row.amount()));
             }
         }
 
         List<GraphNode> nodeList = new ArrayList<>(nodes.values());
+        nodeList.sort(Comparator.comparing(GraphNode::code));
         if (nodeList.size() > MAX_NODES) {
             truncated = true;
-            nodeList.sort(Comparator.comparing(GraphNode::code).thenComparing(GraphNode::kind));
             nodeList = new ArrayList<>(nodeList.subList(0, MAX_NODES));
-        } else {
-            nodeList.sort(Comparator.comparing(GraphNode::code).thenComparing(GraphNode::kind));
         }
 
         Map<String, Boolean> visible = new LinkedHashMap<>();
@@ -93,18 +85,15 @@ public class GraphService {
         return new GraphView(nodeList, visibleEdges, truncated);
     }
 
-    private GraphEdge toEdge(GraphRepository.EdgeRow row, String projectNodeId, String contractNodeId) {
+    private GraphEdge toEdge(GraphRepository.EdgeRow row, String outsourcingNodeId, String contractingNodeId) {
         BigDecimal weight = row.allocatedAmount();
-        if (weight == null && row.allocatedRatio() != null && row.contractAmount() != null) {
-            weight = row.allocatedRatio().multiply(row.contractAmount()).setScale(2, RoundingMode.HALF_UP);
+        if (weight == null && row.allocatedRatio() != null && row.outsourcingAmount() != null) {
+            weight = row.allocatedRatio().multiply(row.outsourcingAmount()).setScale(2, RoundingMode.HALF_UP);
         }
-        return new GraphEdge("R" + row.id(), row.id(), projectNodeId, contractNodeId,
+        return new GraphEdge("R" + row.id(), row.id(), outsourcingNodeId, contractingNodeId,
                 row.relationType(), row.allocatedAmount(), row.allocatedRatio(),
-                row.contractAmount(), weight == null ? BigDecimal.ZERO : weight);
-    }
-
-    private String projectNodeId(long id) {
-        return "PROJECT:" + id;
+                row.outsourcingAmount(), weight == null ? BigDecimal.ZERO : weight,
+                row.description());
     }
 
     private String contractNodeId(long id) {

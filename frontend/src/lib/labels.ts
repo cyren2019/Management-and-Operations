@@ -60,6 +60,10 @@ export const CONTRACT_RELATION_TYPES: Dict = {
   OTHER: '其他',
 }
 
+export const CONTRACT_LINK_TYPES: Dict = {
+  OUTSOURCE_OF: '外委来源',
+}
+
 export const MEMBER_ROLES: Dict = {
   MEMBER: '成员',
   OBSERVER: '观察者',

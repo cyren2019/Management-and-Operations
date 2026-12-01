@@ -1,0 +1,112 @@
+name: opsdev
+
+# 一键启动开发环境：
+#   docker compose up -d --build
+# 打开 http://localhost:8089
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ${OPS_DB_CONTAINER:-ops-db}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${OPS_DB_NAME:-ops}
+      POSTGRES_USER: ${OPS_DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${OPS_DB_PASSWORD:-postgres}
+      TZ: Asia/Shanghai
+    ports:
+      - "${OPS_DB_PORT:-55433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    container_name: ops-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: ops-backend
+    restart: unless-stopped
+    environment:
+      DB_URL: ${DB_URL:-jdbc:postgresql://postgres:5432/ops}
+      DB_USER: ${OPS_DB_USER:-postgres}
+      DB_PASSWORD: ${OPS_DB_PASSWORD:-postgres}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      OPS_RATE_LIMIT_STORE: ${OPS_RATE_LIMIT_STORE:-redis}
+      OPS_CHECKS_ENABLED: ${OPS_CHECKS_ENABLED:-false}
+      OPS_ATTACHMENT_ROOT: /data/attachments
+      OPS_BOOTSTRAP_ADMIN_ENABLED: "true"
+      OPS_BOOTSTRAP_ADMIN_USERNAME: ${OPS_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      OPS_BOOTSTRAP_ADMIN_PASSWORD: ${OPS_BOOTSTRAP_ADMIN_PASSWORD:-}
+      OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME: ${OPS_BOOTSTRAP_ADMIN_DISPLAY_NAME:-系统管理员}
+      TZ: Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${OPS_BACKEND_PORT:-10080}:10080"
+    volumes:
+      - attachments:/data/attachments
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:10080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    stop_grace_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ops-frontend
+    restart: unless-stopped
+    environment:
+      VITE_PROXY_TARGET: http://backend:10080
+      VITE_USE_POLLING: "true"
+      TZ: Asia/Shanghai
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "8089", "--strictPort"]
+    ports:
+      - "${OPS_FRONTEND_PORT:-8089}:8089"
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+      - ./frontend/vite.config.ts:/app/vite.config.ts
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8089/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+volumes:
+  pgdata:
+    name: ops_pgdata
+  redisdata:
+    name: ops_redisdata
+  attachments:
+    name: ops_attachments
