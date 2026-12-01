@@ -5,6 +5,9 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
   return {
     plugins: [vue()],
+    optimizeDeps: {
+      include: ['@antv/g6'],
+    },
     server: {
       port: 8089,
       proxy: {

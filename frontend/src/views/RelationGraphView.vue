@@ -129,23 +129,31 @@ function shortName(value: string, max: number): string {
 function buildData(current: GraphView): GraphData {
   const width = canvasEl.value?.clientWidth || 900
   const height = canvasEl.value?.clientHeight || 560
+  const projectTotal = current.nodes.filter((node) => node.kind === 'PROJECT').length
+  const contractTotal = current.nodes.length - projectTotal
+  const projectIndex = new Map<string, number>()
+  const contractIndex = new Map<string, number>()
   let projectCount = 0
   let contractCount = 0
 
   const nodes: NodeData[] = current.nodes.map((node) => {
     const isProject = node.kind === 'PROJECT'
     const index = isProject ? projectCount++ : contractCount++
+    if (isProject) projectIndex.set(node.id, index)
+    else contractIndex.set(node.id, index)
+    const total = isProject ? projectTotal : contractTotal
+    const spacing = total > 1 ? (isProject ? 64 : 50) : 0
     const color = isProject
       ? PROJECT_COLORS[node.subType] ?? '#64757f'
       : CONTRACT_COLORS[node.subType] ?? '#64757f'
-    const y = height / 2 + ((index % 12) - 5.5) * 46
+    const y = height / 2 + (index - (total - 1) / 2) * spacing
     return {
       id: node.id,
       type: isProject ? 'circle' : 'rect',
       data: node as unknown as Record<string, unknown>,
       style: isProject
         ? {
-            x: width * 0.27,
+            x: width * 0.3,
             y,
             size: 38,
             fill: color,
@@ -159,7 +167,7 @@ function buildData(current: GraphView): GraphData {
             labelBackgroundFill: 'rgba(255,255,255,0.9)',
           }
         : {
-            x: width * 0.73,
+            x: width * 0.7,
             y,
             size: [156, 36],
             radius: 6,
@@ -182,6 +190,9 @@ function buildData(current: GraphView): GraphData {
   const edges: EdgeData[] = current.edges.map((edge) => {
     const weight = Math.max(0, Number(edge.weight) || 0)
     const ratio = Math.log10(1 + weight) / Math.log10(1 + maxWeight)
+    const variant = ((projectIndex.get(edge.source) ?? 0) +
+      (contractIndex.get(edge.target) ?? 0)) % 3
+    const placement = [0.25, 0.5, 0.75][variant]
     return {
       id: edge.id,
       source: edge.source,
@@ -193,6 +204,8 @@ function buildData(current: GraphView): GraphData {
         endArrow: true,
         endArrowSize: 8,
         labelText: `${label(CONTRACT_RELATION_TYPES, edge.relationType)} · ${fmtMoney(edge.weight)}`,
+        labelPlacement: placement,
+        labelOffsetY: -5,
         labelFontSize: 9,
         labelFill: '#64757f',
         labelBackground: true,
@@ -224,6 +237,7 @@ async function draw() {
     container: canvasEl.value,
     width,
     height,
+    animation: false,
     data: buildData(view.value),
     node: {
       style: {
@@ -234,16 +248,6 @@ async function draw() {
       style: {
         lineAppendWidth: 8,
       },
-    },
-    layout: {
-      type: 'd3-force',
-      centerX: width / 2,
-      centerY: height / 2,
-      linkDistance: 170,
-      nodeStrength: -320,
-      preventOverlap: true,
-      collideStrength: 0.9,
-      iterations: 300,
     },
     behaviors: ['drag-canvas', 'zoom-canvas', 'drag-element'],
   })
@@ -262,6 +266,8 @@ async function draw() {
     }
   })
   await graph.render()
+  // 双列布局已给出稳定坐标；只有内容超出视口时才缩放适配。
+  await graph.fitView({ when: 'overflow' }).catch(() => undefined)
 }
 
 function clearSelection() {
