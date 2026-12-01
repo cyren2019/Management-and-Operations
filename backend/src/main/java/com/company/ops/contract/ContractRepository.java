@@ -181,6 +181,18 @@ public class ContractRepository {
         return count != null && count > 0;
     }
 
+    /** ACTIVE OUT payments for a contract, including opening; red-letter net. */
+    public BigDecimal sumActiveOut(long contractId) {
+        BigDecimal sum = jdbc.queryForObject("""
+                select coalesce(sum(amount), 0)
+                  from cash_record
+                 where contract_id = :id
+                   and direction = 'OUT'
+                   and status = 'ACTIVE'
+                """, new MapSqlParameterSource("id", contractId), BigDecimal.class);
+        return sum == null ? BigDecimal.ZERO : sum;
+    }
+
     public int countProjectRelations(long contractId) {
         Long count = jdbc.queryForObject(
                 "select count(*) from project_contract_relation where contract_id = :id",
@@ -442,14 +454,7 @@ public class ContractRepository {
                        o.contract_name as outsourcing_name,
                        c.id as contracting_id, c.contract_code as contracting_code,
                        c.contract_name as contracting_name,
-                       vo.current_amount as outsourcing_amount,
-                       exists (
-                           select 1
-                           from project_contract_relation po
-                           join project_contract_relation pc on pc.project_id = po.project_id
-                           where po.contract_id = r.contract_id
-                             and pc.contract_id = r.related_contract_id
-                       ) as has_common_project
+                       vo.current_amount as outsourcing_amount
                 from contract_relation r
                 join contract o on o.id = r.contract_id
                 join contract c on c.id = r.related_contract_id
@@ -470,7 +475,6 @@ public class ContractRepository {
                 rs.getBigDecimal("allocated_amount"),
                 rs.getBigDecimal("allocated_ratio"),
                 rs.getBigDecimal("outsourcing_amount"),
-                rs.getBoolean("has_common_project"),
                 rs.getString("description"),
                 rs.getObject("created_at", OffsetDateTime.class));
     }

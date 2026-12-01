@@ -1,17 +1,23 @@
 import { http, query } from './http'
 import type {
   Attachment,
+  CashRecord,
+  CashSummary,
   Contract,
   ContractChange,
+  ContractExecution,
   ContractProject,
   ContractRelation,
   ContractRelationInput,
   ContractRelationUpdate,
   Counterparty,
+  DashboardIncomeExpense,
   DictItem,
   GraphView,
   Me,
   Member,
+  Milestone,
+  MilestoneDrilldown,
   NumberRule,
   PageResult,
   Permission,
@@ -20,6 +26,7 @@ import type {
   ProjectRelation,
   ProgressRecord,
   Role,
+  SalesExecution,
   SessionView,
   User,
   UserLookup,
@@ -173,4 +180,56 @@ export interface GraphQuery {
 
 export const relationApi = {
   graph: (params: GraphQuery) => http.get<GraphView>('/relations/graph' + query({ ...params })),
+}
+
+export const milestoneApi = {
+  list: (contractId: number) =>
+    http.get<Milestone[]>(`/contracts/${contractId}/milestones`),
+  create: (contractId: number, body: Record<string, unknown>) =>
+    http.post<Milestone>(`/contracts/${contractId}/milestones`, body),
+  update: (contractId: number, milestoneId: number, body: Record<string, unknown>) =>
+    http.put<Milestone>(`/contracts/${contractId}/milestones/${milestoneId}`, body),
+  remove: (contractId: number, milestoneId: number) =>
+    http.delete<void>(`/contracts/${contractId}/milestones/${milestoneId}`),
+  generate: (contractId: number, body: Record<string, unknown>) =>
+    http.post<Milestone[]>(`/contracts/${contractId}/milestones/generate`, body),
+}
+
+export interface CashQuery {
+  contractId?: number | null
+  from?: string | null
+  to?: string | null
+  direction?: string | null
+  cashType?: string | null
+  page?: number
+  size?: number
+}
+
+export const cashApi = {
+  list: (params: CashQuery) =>
+    http.get<PageResult<CashRecord>>('/cash-records' + query({ ...params })),
+  summary: (contractId: number) =>
+    http.get<CashSummary>('/cash-records/summary' + query({ contractId })),
+  create: (body: Record<string, unknown>) => http.post<CashRecord>('/cash-records', body),
+  update: (id: number, body: Record<string, unknown>) =>
+    http.put<CashRecord>(`/cash-records/${id}`, body),
+  void: (id: number, body: Record<string, unknown>) =>
+    http.post<CashRecord>(`/cash-records/${id}/void`, body),
+  reverse: (id: number, body: Record<string, unknown>) =>
+    http.post<CashRecord>(`/cash-records/${id}/reverse`, body),
+}
+
+export const analyticsApi = {
+  incomeExpense: (year: number, month?: number | null) =>
+    http.get<DashboardIncomeExpense>(
+      '/analytics/dashboard/income-expense' + query({ year, month }),
+    ),
+  salesExecution: (year: number) =>
+    http.get<SalesExecution[]>('/analytics/dashboard/sales-execution' + query({ year })),
+  execution: (contractId: number) =>
+    http.get<ContractExecution>(`/analytics/contracts/${contractId}/execution`),
+  dashboardMilestones: (from: string, to: string) =>
+    http.get<MilestoneDrilldown[]>(
+      '/analytics/dashboard/milestones' + query({ from, to }),
+    ),
 }

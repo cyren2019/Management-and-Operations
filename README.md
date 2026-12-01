@@ -46,9 +46,9 @@ chmod +x scripts/*.sh
 
 - [db/schema.sql](db/schema.sql)：PostgreSQL 16 结构基线（设计参考）
 - [db/seed.sql](db/seed.sql)：部门、角色、权限目录、字典、编号规则
-- [db/migration/](db/migration/README.md)：Flyway V1–V10 可执行迁移
+- [db/migration/](db/migration/README.md)：Flyway V1–V12 可执行迁移
 - [db/tests/smoke.sql](db/tests/smoke.sql)：视图、状态机、asOf、红冲、禁删与资本化守卫的冒烟脚本
-- [backend/](backend/README.md)：M1 后端（scope、认证/会话、用户与角色、项目与进度、合同与合同关联、附件、审计脱敏、登录限速、日检、V6–V10 写入守卫/外委关联）
-- [frontend/](frontend/README.md)：Vue 3 + Vite 前端（登录/改密、驾驶舱台账概览、项目与进度、合同与变更、合同关联图谱（外委→承揽）、往来单位、附件、用户与角色、字典与编号规则）
+- [backend/](backend/README.md)：后端（scope、认证/会话、用户与角色、项目与进度、合同与合同关联、履约节点、收付款、执行分析、附件、审计脱敏、登录限速、日检、V6–V12 写入守卫/外委关联/付款上限）
+- [frontend/](frontend/README.md)：Vue 3 + Vite + ECharts 前端（登录/改密、驾驶舱收入支出、项目与进度、合同与变更、合同执行/履约节点/收付款、合同关联图谱（外委→承揽）、往来单位、附件、用户与角色、字典与编号规则）
 
-> 当前状态：设计基线 v1.3（2026-12-01）。设计层 P1 已清零；V1–V10 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。M1 后端链路已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（项目关联/外委来源关联/变更审批）、往来单位（自动编码）、合同关联图谱、附件、字典与编号规则、审计与审批记录；43 个后端测试全部通过。Vue 3 前端已落地，生产构建通过；本地运行改为 Docker Compose（PostgreSQL + Redis + 后端 + Vite 前端），旧库数据迁移、健康检查与反向代理验证通过。剩余：期间指标 Mapper、导入主数据撤销路径，以及成本/资金/研发/资产/经营分析页面。详见 [评审报告](docs/design/07-review-report.md)、[backend/README.md](backend/README.md) 与 [frontend/README.md](frontend/README.md)。
+> 当前状态：设计基线 v1.5（2026-12-02）。设计层 P1 已清零；V1–V12 与冒烟脚本已在 `postgres:16-alpine` 上执行通过。后端已完成：登录/CSRF/会话、用户与角色、scope 读写守卫、项目与进度、合同（项目关联/外委来源关联/变更审批）、履约节点、收付款（作废/红冲、外委付款上限）、承揽合同执行视图、驾驶舱月度收入支出、往来单位（自动编码）、合同关联图谱、附件、字典与编号规则、审计与审批记录；56 个后端测试全部通过。Vue 3 + ECharts 前端已落地，驾驶舱收入支出、合同执行/履约节点/收付款页签与生产构建通过；本地运行使用 Docker Compose（PostgreSQL + Redis + 后端 + Vite 前端）。剩余：结算记录、收入确认与成本页面、导入主数据撤销路径，以及研发/资产/经营分析完整页面。详见 [评审报告](docs/design/07-review-report.md)、[backend/README.md](backend/README.md) 与 [frontend/README.md](frontend/README.md)。

@@ -130,7 +130,17 @@ public class ContractService {
         if (!repository.existsUser(request.ownerId())) {
             throw new BusinessException("INVALID_OWNER", "owner does not exist");
         }
-        int updated = repository.update(id, request, CurrentUser.id());
+        int updated;
+        try {
+            updated = repository.update(id, request, CurrentUser.id());
+        } catch (DataIntegrityViolationException ex) {
+            String message = ex.getMostSpecificCause().getMessage();
+            if (message != null && message.contains("payments")) {
+                throw new BusinessException("PAYMENT_EXCEEDS_CONTRACT",
+                        "外委合同累计付款将超过新的合同有效金额");
+            }
+            throw ex;
+        }
         if (updated == 0) {
             throw new ConflictException("VERSION_CONFLICT", "contract was modified by someone else");
         }
@@ -149,8 +159,11 @@ public class ContractService {
             throw new BusinessException("INVALID_TRANSITION",
                     "illegal contract status transition " + before.contractStatus() + " -> " + request.targetStatus());
         }
-        if ("ACTIVE".equals(request.targetStatus()) && repository.countProjectRelations(id) == 0) {
-            throw new BusinessException("PROJECT_REQUIRED", "contract must be linked to at least one project");
+        if ("ACTIVE".equals(request.targetStatus())
+                && !"OUTSOURCE".equals(before.contractType())
+                && repository.countProjectRelations(id) == 0) {
+            throw new BusinessException("PROJECT_REQUIRED",
+                    "contract must be linked to at least one project unless it is an outsourcing contract");
         }
         if ("TERMINATED".equals(request.targetStatus())) {
             if (request.reason() == null || request.reason().isBlank()) {
@@ -226,8 +239,11 @@ public class ContractService {
         ContractRow contract = requireContract(id);
         ScopeContext scope = scopeService.context(CurrentUser.id(), Module.CONTRACT);
         scopeGuard.assertWritable(scope, null, id, null);
-        if ("ACTIVE".equals(contract.contractStatus()) && repository.countProjectRelations(id) <= 1) {
-            throw new BusinessException("LAST_PROJECT", "cannot remove the last project of an active contract");
+        if (!"OUTSOURCE".equals(contract.contractType())
+                && "ACTIVE".equals(contract.contractStatus())
+                && repository.countProjectRelations(id) <= 1) {
+            throw new BusinessException("LAST_PROJECT",
+                    "cannot remove the last project of an active contract");
         }
         int deleted = repository.deleteProjectRelation(id, projectId);
         if (deleted == 0) {
@@ -382,12 +398,29 @@ public class ContractService {
         if (change.submittedBy() != null && change.submittedBy() == CurrentUser.id()) {
             throw new BusinessException("SELF_APPROVAL", "submitter cannot approve their own change");
         }
+        if ("OUTSOURCE".equals(contract.contractType())
+                && "AMOUNT".equals(change.changeType())
+                && change.changeAmount() != null
+                && change.changeAmount().compareTo(BigDecimal.ZERO) < 0) {
+            BigDecimal after = contract.currentAmount().add(change.changeAmount());
+            BigDecimal paid = repository.sumActiveOut(id);
+            if (paid.compareTo(after) > 0) {
+                throw new BusinessException("PAYMENT_EXCEEDS_CONTRACT",
+                        "外委合同累计付款 " + paid.toPlainString() + " 将超过变更后有效金额 "
+                                + after.toPlainString());
+            }
+        }
         try {
             int updated = repository.approveChange(id, changeId, CurrentUser.id(), change.version());
             if (updated == 0) {
                 throw new ConflictException("VERSION_CONFLICT", "change was modified by someone else");
             }
         } catch (DataIntegrityViolationException ex) {
+            String message = ex.getMostSpecificCause().getMessage();
+            if (message != null && message.contains("payments")) {
+                throw new BusinessException("PAYMENT_EXCEEDS_CONTRACT",
+                        "外委合同累计付款将超过变更后有效金额");
+            }
             throw new BusinessException("ALLOCATION_EXCEEDED",
                     "approved change would make the contract amount or allocation invalid");
         }

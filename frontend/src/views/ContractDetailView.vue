@@ -12,7 +12,10 @@ import type {
   UserLookup,
 } from '../api/types'
 import AttachmentPanel from '../components/AttachmentPanel.vue'
+import CashPanel from '../components/CashPanel.vue'
+import ContractExecutionPanel from '../components/ContractExecutionPanel.vue'
 import ContractFormModal from '../components/ContractFormModal.vue'
+import MilestonePanel from '../components/MilestonePanel.vue'
 import Modal from '../components/Modal.vue'
 import MoneyText from '../components/MoneyText.vue'
 import StatusTag from '../components/StatusTag.vue'
@@ -148,13 +151,38 @@ const relationOptions = computed<Record<string, string>>(() => {
   return options
 })
 
-const tabs = computed(() => [
-  { key: 'basic', text: '基本信息' },
-  { key: 'projects', text: '关联项目' },
-  { key: 'relations', text: '关联合同' },
-  { key: 'changes', text: '金额与变更' },
-  { key: 'files', text: '文件' },
-])
+const tabs = computed(() => {
+  const list = [
+    { key: 'basic', text: '基本信息' },
+    { key: 'projects', text: '关联项目' },
+    { key: 'relations', text: '关联合同' },
+    { key: 'changes', text: '金额与变更' },
+  ]
+  if (contract.value?.contractType === 'SALES') {
+    list.push({ key: 'execution', text: '执行情况' })
+  }
+  list.push({ key: 'milestones', text: '履约节点' })
+  if (can('fund.view')) {
+    list.push({ key: 'cash', text: '收付款' })
+  }
+  list.push({ key: 'files', text: '文件' })
+  return list
+})
+
+const canMilestoneEdit = computed(
+  () =>
+    can('milestone.manage') &&
+    contract.value?.contractStatus !== 'TERMINATED',
+)
+
+function normalizeTab() {
+  if (tab.value === 'execution' && contract.value?.contractType !== 'SALES') {
+    tab.value = 'basic'
+  }
+  if (tab.value === 'cash' && !can('fund.view')) {
+    tab.value = 'basic'
+  }
+}
 
 const transitions = computed(() => {
   const current = contract.value?.contractStatus
@@ -201,6 +229,7 @@ async function load() {
       )
     }
     await Promise.allSettled(jobs)
+    normalizeTab()
   } catch (e) {
     error.value = e instanceof Error ? e.message : '合同加载失败'
   } finally {
@@ -642,7 +671,12 @@ onMounted(load)
           </div>
 
           <div class="inline-note" style="margin-top: 16px">
-            合同生效前必须在「关联项目」中添加至少一个项目；有效金额由原始金额与已审核通过的变更共同决定。
+            {{
+              contract.contractType === 'OUTSOURCE'
+                ? '外委合同不强制关联项目，可不填；'
+                : '合同生效前必须在「关联项目」中添加至少一个项目；'
+            }}
+            有效金额由原始金额与已审核通过的变更共同决定。
           </div>
           <div v-if="contract.unlinkedOutsource" class="inline-note warn" style="margin-top: 10px">
             该外委合同尚未关联承揽合同，请在「关联合同」页签补录。
@@ -662,7 +696,11 @@ onMounted(load)
 
           <div v-if="linkedProjects.length === 0" class="empty" style="padding: 26px">
             <strong>尚未关联项目</strong>
-            草稿合同至少关联一个项目后才能生效
+            {{
+              contract.contractType === 'OUTSOURCE'
+                ? '外委合同不强制关联项目，可以留空'
+                : '合同至少关联一个项目后才能生效'
+            }}
           </div>
           <div v-else class="table-wrap" style="margin-top: 12px">
             <table class="data">
@@ -799,9 +837,6 @@ onMounted(load)
                     </RouterLink>
                     <div class="cell-sub mono">
                       {{ isOutsource ? row.contractingContractCode : row.outsourcingContractCode }}
-                    </div>
-                    <div v-if="!row.hasCommonProject" class="cell-sub">
-                      <span class="tag tag-amber tag-plain">无共同项目</span>
                     </div>
                   </td>
                   <td v-if="!isOutsource" class="num">
@@ -991,6 +1026,15 @@ onMounted(load)
           </div>
         </div>
 
+        <ContractExecutionPanel v-else-if="tab === 'execution'" :contract-id="id" />
+        <MilestonePanel
+          v-else-if="tab === 'milestones'"
+          :contract-id="id"
+          :contract-type="contract.contractType"
+          :can-edit="canMilestoneEdit"
+        />
+        <CashPanel v-else-if="tab === 'cash'" :contract-id="id" :contract="contract" />
+
         <div v-else-if="tab === 'files'" class="tab-body">
           <AttachmentPanel
             biz-type="CONTRACT"
@@ -1016,8 +1060,12 @@ onMounted(load)
           当前状态：{{ label(CONTRACT_STATUS, contract.contractStatus) }} →
           目标状态：{{ label(CONTRACT_STATUS, statusTarget) }}
         </p>
-        <div v-if="statusTarget === 'ACTIVE' && linkedProjects.length === 0" class="form-error" style="margin-bottom: 12px">
-          合同生效前必须至少关联一个项目。
+        <div
+          v-if="statusTarget === 'ACTIVE' && contract.contractType !== 'OUTSOURCE' && linkedProjects.length === 0"
+          class="form-error"
+          style="margin-bottom: 12px"
+        >
+          合同生效前必须至少关联一个项目（外委合同除外）。
         </div>
         <div class="field">
           <label>{{ statusTarget === 'TERMINATED' ? '终止原因（必填）' : '原因 / 备注（选填）' }}</label>

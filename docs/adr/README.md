@@ -23,3 +23,6 @@
 | [0019](0019-project-contract-graph-as-g6-network.md) | 项目-合同关联图谱采用 G6 网络图，独立页面呈现 | superseded by 0021 |
 | [0020](0020-counterparty-auto-code-with-legacy-codes.md) | 往来单位统一自动编码，与历史手工编码并存 | accepted |
 | [0021](0021-contract-graph-on-contract-relations.md) | 关联图谱改为合同-合同关联，外委合同必须关联承揽合同 | accepted |
+| [0022](0022-contract-execution-cash-and-outsource-scope.md) | 承揽合同执行视图采用资金口径与外委口径 | accepted |
+| [0023](0023-sales-requires-project-outsource-does-not.md) | 承揽合同强制关联项目，外委合同不强制 | accepted |
+| [0024](0024-outsource-payment-cap.md) | 外委合同累计付款不得超过合同有效金额 | accepted |

@@ -433,6 +433,10 @@ textarea {
   background: var(--violet);
 }
 
+.stat.stat-green::after {
+  background: var(--green);
+}
+
 /* ---------- filters ---------- */
 
 .filters {

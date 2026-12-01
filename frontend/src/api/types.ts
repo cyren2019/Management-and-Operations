@@ -117,7 +117,6 @@ export interface ContractRelation {
   allocatedAmount: number | string | null
   allocatedRatio: number | string | null
   outsourcingAmount: number | string | null
-  hasCommonProject: boolean
   description: string | null
   createdAt: string
 }
@@ -286,6 +285,146 @@ export interface GraphView {
   nodes: GraphNode[]
   edges: GraphEdge[]
   truncated: boolean
+}
+
+export interface Milestone {
+  id: number
+  contractId: number
+  seqNo: number
+  milestoneType: string
+  milestoneName: string
+  plannedDate: string | null
+  plannedAmount: number | string
+  completed: boolean
+  completedDate: string | null
+  acceptanceResult: string | null
+  remark: string | null
+  createdAt: string
+}
+
+export interface CashRecord {
+  id: number
+  cashCode: string
+  direction: string
+  cashType: string
+  projectId: number | null
+  projectName: string | null
+  contractId: number | null
+  contractCode: string | null
+  contractName: string | null
+  counterpartyId: number | null
+  counterpartyName: string | null
+  milestoneId: number | null
+  amount: number | string
+  transactionDate: string
+  paymentMethod: string | null
+  status: string
+  voidedAt: string | null
+  voidReason: string | null
+  reversalOfId: number | null
+  opening: boolean
+  description: string | null
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+export interface CashSummary {
+  totalIn: number | string
+  totalOut: number | string
+}
+
+export interface MonthlyFlow {
+  month: string
+  actualIn: number | string
+  actualOut: number | string
+  planIn: number | string
+  actualInByType: Record<string, number | string>
+  actualOutByType: Record<string, number | string>
+}
+
+export interface DashboardIncomeExpense {
+  year: number
+  month: number | null
+  allScope: boolean
+  yearActualIn: number | string
+  yearActualOut: number | string
+  yearNetCash: number | string
+  monthActualIn: number | string | null
+  monthActualOut: number | string | null
+  monthNetCash: number | string | null
+  selectedMonthPlanIn: number | string | null
+  nextMonthPlanIn: number | string | null
+  months: MonthlyFlow[]
+}
+
+export interface SalesExecution {
+  contractId: number
+  contractCode: string
+  contractName: string
+  contractStatus: string
+  ownerId: number
+  ownerName: string
+  currentAmount: number | string
+  totalCollected: number | string
+  totalOutsourcePaid: number | string
+  yearCollected: number | string
+  planCollectionRate: number | string | null
+}
+
+export interface ExecutionMonth {
+  month: string
+  planIncome: number | string
+  actualIncome: number | string
+  planOutsourceExpense: number | string
+  actualOutsourceExpense: number | string
+}
+
+export interface ExecutionSummary {
+  planIncome: number | string
+  actualIncome: number | string
+  planOutsourceExpense: number | string
+  actualOutsourceExpense: number | string
+}
+
+export interface LinkedOutsource {
+  contractId: number
+  contractCode: string
+  contractName: string
+  contractStatus: string
+  currentAmount: number | string
+  allocatedAmount: number | string
+  share: number | string
+  planExpense: number | string
+  actualExpense: number | string
+  paymentMilestoneCount: number
+}
+
+export interface ContractExecution {
+  contractId: number
+  contractCode: string
+  contractName: string
+  contractStatus: string
+  windowStart: string
+  windowEnd: string
+  summary: ExecutionSummary
+  months: ExecutionMonth[]
+  linkedOutsources: LinkedOutsource[]
+  hiddenOutsourceCount: number
+  outsourcesWithoutPlan: number
+  hasOpeningCash: boolean
+}
+
+export interface MilestoneDrilldown {
+  id: number
+  contractId: number
+  contractCode: string
+  contractName: string
+  milestoneName: string
+  plannedDate: string
+  plannedAmount: number | string
+  completed: boolean
+  contractStatus: string
 }
 
 export interface FieldError {

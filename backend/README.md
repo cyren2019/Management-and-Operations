@@ -49,6 +49,9 @@ cd backend
 | 用户/角色 | `GET/POST /api/users`、`GET/PUT /api/users/{id}`、`POST /api/users/{id}/reset-password`、`POST /api/users/{id}/force-logout`、`GET /api/users/{id}/sessions`、`GET /api/users/lookup`、`GET /api/roles`、`PUT /api/roles/{id}/permissions`、`GET /api/permissions` |
 | 项目 | `GET/POST /api/projects`、`GET/PUT /api/projects/{id}`、`POST /api/projects/{id}/status`、成员、项目关系、关联合同、`GET/POST /api/projects/{id}/progress` |
 | 合同 | `GET/POST /api/contracts`、`GET/PUT /api/contracts/{id}`、状态、项目关联、合同关联（外委→承揽）、变更创建/提交/审核/驳回 |
+| 履约节点 | `GET/POST /api/contracts/{id}/milestones`、`PUT/DELETE /api/contracts/{id}/milestones/{milestoneId}`、`POST /api/contracts/{id}/milestones/generate`；已完成节点不可改计划、不可删除 |
+| 收付款 | `GET/POST /api/cash-records`、`GET /api/cash-records/summary`、`PUT /api/cash-records/{id}`、`POST /api/cash-records/{id}/void`、`POST /api/cash-records/{id}/reverse`；方向由合同类型带出，红冲生成负数记录；外委累计付款超有效金额阻断 |
+| 执行分析 | `GET /api/analytics/dashboard/income-expense`、`GET /api/analytics/dashboard/sales-execution`、`GET /api/analytics/dashboard/milestones`、`GET /api/analytics/contracts/{id}/execution` |
 | 往来单位 | `GET/POST /api/counterparties`、`GET/PUT /api/counterparties/{id}`、启用/停用；编码由服务端自动生成（`WL` + 年份 + 4 位），创建后不可修改 |
 | 关联图谱 | `GET /api/relations/graph`；合同-合同图（外委→承揽），节点上限 200、边上限 500，支持状态/负责人/聚焦筛选 |
 | 编号规则 | `GET /api/number-rules`（只读） |
@@ -72,6 +75,9 @@ cd backend
 - `ops_app` 角色不能改审计、不能删财务台账、不能 TRUNCATE。
 - 审计投影不落密码哈希，手机号/邮箱/税号脱敏。
 - 归档项目与终止合同的写入守卫；红冲负数与合同收付款例外。
-- 日检服务跑通 15 个视图，覆盖项目-合同关联缺失、外委未关联、外委与承揽无共同项目等。
+- 日检服务跑通 14 个视图，覆盖项目-合同关联缺失、外委未关联、合同关联分配合计等。
+- 履约节点：新增/编辑/删除、按月生成与尾差、完成节点不可改计划/不可删除、类型与合同类型匹配、外委无项目可生效。
+- 收付款：方向与往来单位带出、多项目必须选项目、编辑/作废/红冲、红冲单次与作废互斥、权限；外委累计付款上限（含期初、红冲净额、作废排除）、合同变更减额下限、数据库触发器并发兜底。
+- 执行分析：外委分配折算、月度计划/实际、下月计划回款、期初排除、不可见外委不计入、数据范围与权限。
 
-最近一次：43 tests, 0 failures / 0 errors。
+最近一次：56 tests, 0 failures / 0 errors。

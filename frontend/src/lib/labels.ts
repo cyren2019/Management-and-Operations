@@ -69,6 +69,31 @@ export const MEMBER_ROLES: Dict = {
   OBSERVER: '观察者',
 }
 
+export const MILESTONE_TYPES: Dict = {
+  DELIVERY: '交付节点',
+  COLLECTION: '收款节点',
+  PAYMENT: '付款节点',
+}
+
+export const MILESTONE_TYPES_BY_CONTRACT: Record<string, Dict> = {
+  SALES: { COLLECTION: '收款节点', DELIVERY: '交付节点' },
+  OUTSOURCE: { PAYMENT: '付款节点', DELIVERY: '交付节点' },
+  PURCHASE: { PAYMENT: '付款节点', DELIVERY: '交付节点' },
+  OTHER: MILESTONE_TYPES,
+}
+
+export const CASH_TYPES: Dict = {
+  CONTRACT: '合同收付',
+  ASSET_PURCHASE: '资产购置',
+  OPERATING: '运营支出',
+  OTHER: '其他',
+}
+
+export const CASH_STATUS: Dict = {
+  ACTIVE: '有效',
+  VOID: '已作废',
+}
+
 export const TAX_STATUS: Dict = {
   INCLUDED: '含税',
   EXCLUDED: '不含税',
@@ -120,6 +145,7 @@ const TONES: Dict = {
   APPROVED: 'green',
   REJECTED: 'red',
   TERMINATED: 'red',
+  VOID: 'red',
   DISABLED: 'gray',
   ENABLED: 'green',
 }

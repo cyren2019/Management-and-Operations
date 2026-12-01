@@ -40,7 +40,7 @@
 
 | HTTP | 场景 | 业务码示例 |
 |---|---|---|
-| 400 | 参数/业务校验失败 | `VALIDATION_ERROR`、`ALLOCATION_EXCEEDED`、`RELATION_REQUIRED`、`RELATION_ALLOCATION_EXCEEDED`、`RELATION_TYPE_MISMATCH`、`BUDGET_SUM_MISMATCH` |
+| 400 | 参数/业务校验失败 | `VALIDATION_ERROR`、`ALLOCATION_EXCEEDED`、`RELATION_REQUIRED`、`RELATION_ALLOCATION_EXCEEDED`、`RELATION_TYPE_MISMATCH`、`BUDGET_SUM_MISMATCH`、`PAYMENT_EXCEEDS_CONTRACT` |
 | 401 | 未登录/会话过期 | `UNAUTHENTICATED` |
 | 403 | 无权限/CSRF 失败/强制改密 | `FORBIDDEN`、`CSRF_INVALID`、`PASSWORD_CHANGE_REQUIRED` |
 | 404 | 对象不存在或越权（不泄露存在性） | `NOT_FOUND` |
@@ -129,12 +129,13 @@
 | POST | `/contracts/{id}/changes` | 新建变更（草稿） | `contract.change` |
 | PUT | `/contracts/{id}/changes/{changeId}` | 编辑草稿/被驳回变更 | `contract.change` |
 | POST | `/contracts/{id}/changes/{changeId}/submit` | 提交审核 | `contract.change` |
-| POST | `/contracts/{id}/changes/{changeId}/approve` | 审核通过（审核人 ≠ 提交人） | `approve.contract_change` |
+| POST | `/contracts/{id}/changes/{changeId}/approve` | 审核通过（审核人 ≠ 提交人）；外委减额变更须保证累计付款不超过变更后金额，否则 `PAYMENT_EXCEEDS_CONTRACT` | `approve.contract_change` |
 | POST | `/contracts/{id}/changes/{changeId}/reject` | 驳回 `{reason}` | `approve.contract_change` |
 | GET | `/contracts/{id}/milestones` | 履约节点 | `contract.view` |
 | POST | `/contracts/{id}/milestones` | 新增节点 | `milestone.manage` |
-| PUT | `/contracts/{id}/milestones/{milestoneId}` | 编辑节点 | `milestone.manage` |
-| DELETE | `/contracts/{id}/milestones/{milestoneId}` | 删除节点（未发生收付款关联时） | `milestone.manage` |
+| PUT | `/contracts/{id}/milestones/{milestoneId}` | 编辑节点；已完成节点只能改验收结果/备注 | `milestone.manage` |
+| DELETE | `/contracts/{id}/milestones/{milestoneId}` | 删除节点；已完成或被收付款引用的节点不可删除 | `milestone.manage` |
+| POST | `/contracts/{id}/milestones/generate` | 按期间按月生成节点 `{milestoneType, fromMonth, toMonth, totalAmount}`；金额等分、末月吸收尾差；同期同类型已存在时拒绝 | `milestone.manage` |
 | GET | `/contracts/{id}/relations` | 合同关联；外委合同返回关联承揽合同及分配，承揽合同只读返回关联外委 | `contract.view` |
 | POST | `/contracts/{id}/relations` | 外委合同新增承揽关联 `{relatedContractId, allocatedAmount?, allocatedRatio?, description?}` | `contract.update` |
 | PUT | `/contracts/{id}/relations/{relationId}` | 编辑外委分配金额/比例与说明 | `contract.update` |
@@ -222,11 +223,12 @@
 | POST | `/revenues/{id}/approve` | 审核确认（审核人 ≠ 提交人） | `approve.revenue` |
 | POST | `/revenues/{id}/reject` | 驳回 | `approve.revenue` |
 | POST | `/revenues/{id}/void` | 作废（仅 CONFIRMED，留痕） | `revenue.void` |
-| GET | `/cash` | 资金流水列表 | `fund.view` |
-| POST | `/cash` | 录入收付款 | `cash.create` |
-| GET | `/cash/{id}` | 详情 | `fund.view` |
-| PUT | `/cash/{id}` | 编辑（金额变更走红冲） | `cash.update` |
-| POST | `/cash/{id}/void` | 作废（红冲）；退款用负数流水 | `cash.void` |
+| GET | `/cash-records` | 资金流水列表；筛选 `contractId/from/to/direction/cashType/page/size` | `fund.view` |
+| GET | `/cash-records/summary` | 按合同汇总 ACTIVE 流水的 `{totalIn, totalOut}`；含期初、红冲净额 | `fund.view` |
+| POST | `/cash-records` | 录入收付款 `{contractId, projectId?, milestoneId?, cashType, amount, transactionDate, paymentMethod?, description?}`；方向由合同类型带出；外委累计付款超有效金额返回 `400 PAYMENT_EXCEEDS_CONTRACT` | `cash.create` |
+| PUT | `/cash-records/{id}` | 编辑 ACTIVE 记录（有有效红冲时禁止）；外委累计付款超有效金额同样阻断 | `cash.update` |
+| POST | `/cash-records/{id}/void` | 作废 `{reason, version}`；有有效红冲时禁止 | `cash.void` |
+| POST | `/cash-records/{id}/reverse` | 红冲 `{reason, transactionDate?}`；生成一条负数记录指向原记录，同一原记录只能红冲一次 | `cash.create` |
 | GET | `/fund/summary` | 应收、应付、预收、预付、回款、现金流；支持 `asOf` | `fund.view` |
 | GET | `/fund/receivables` | 应收明细（合同级，含期初拆分） | `fund.view` |
 | GET | `/fund/payables` | 应付明细（合同级，含期初拆分） | `fund.view` |
@@ -270,6 +272,10 @@
 | GET | `/dashboard/metrics/{code}` | 单指标取值、口径、来源、范围、`asOf`、下钻参数 | `dashboard.view` |
 | GET | `/dashboard/metrics/{code}/drilldown` | 指标下钻明细；同时校验底层模块 view 权限 | `dashboard.view` + 模块 view |
 | GET | `/dashboard/export` | 导出驾驶舱（含口径页签） | `dashboard.view` + `report.export` |
+| GET | `/analytics/dashboard/income-expense` | 已实现：月度实际回款/付款、计划回款；参数 `year`、`month?`；按 `Module.FUND` 数据范围 | `dashboard.view` |
+| GET | `/analytics/dashboard/sales-execution` | 已实现：承揽合同执行表（前 20，按本年回款降序）；参数 `year` | `dashboard.view` + `contract.view` + `fund.view` |
+| GET | `/analytics/dashboard/milestones` | 已实现：计划回款下钻；参数 `from/to`（`YYYY-MM`） | `dashboard.view` + `contract.view` |
+| GET | `/analytics/contracts/{id}/execution` | 已实现：承揽合同执行视图（C13–C17）；仅 `SALES`；不可见外委不计入并返回数量 | `contract.view` |
 | GET | `/reports/{reportCode}` | 报表数据，`reportCode` 见下表 | `report.view` |
 | GET | `/reports/{reportCode}/export` | 导出 Excel（含口径页签） | `report.export` |
 | GET | `/data-completeness` | 数据异常检查结果 | `report.view` |

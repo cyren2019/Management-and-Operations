@@ -18,7 +18,6 @@ public record ContractRelationRow(
         BigDecimal allocatedAmount,
         BigDecimal allocatedRatio,
         BigDecimal outsourcingAmount,
-        boolean hasCommonProject,
         String description,
         OffsetDateTime createdAt) {
 }

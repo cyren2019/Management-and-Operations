@@ -14,8 +14,10 @@
 --   9. 增加项目应付、项目折旧、分配合计、预算合计、折旧合计等校验视图（P1-9）
 --  10. 账号增加 auth_version/失败锁定；导入批次增加原文件与期初审核字段（P1-2/3）
 --  11. 合同外委来源关联（OUTSOURCE_OF）与分配金额/比例（V9）
+--  12. 承揽合同强制关联项目、外委豁免（V11）；外委付款上限触发器见 V12
 --
 -- 约定：
+--   - V6+ 的写入守卫、索引与付款上限触发器以 db/migration 为可执行来源
 --   - 金额 numeric(18,2)，比例 numeric(9,6)，时间 timestamptz（Asia/Shanghai）
 --   - 金额允许为负：负数表示对原记录的红冲/退款，必须填写 reversal_of_id 或说明
 --   - 合同有效金额不落库，由 v_contract_current_amount 计算
@@ -1401,20 +1403,6 @@ where c.contract_type = 'OUTSOURCE'
       where r.contract_id = c.id and r.relation_type = 'OUTSOURCE_OF'
   );
 
--- 外委合同与承揽合同没有共同项目的关联（只警告，不阻断）
-create or replace view v_outsource_relation_project_check as
-select r.id as relation_id, r.contract_id as outsourcing_contract_id,
-       r.related_contract_id as contracting_contract_id
-from contract_relation r
-where r.relation_type = 'OUTSOURCE_OF'
-  and not exists (
-      select 1
-      from project_contract_relation po
-      join project_contract_relation pc on pc.project_id = po.project_id
-      where po.contract_id = r.contract_id
-        and pc.contract_id = r.related_contract_id
-  );
-
 -- 外委分配合计超过外委合同有效金额（触发器兜底之外的安全网）
 create or replace view v_contract_relation_allocation_check as
 select r.contract_id,
@@ -1959,11 +1947,11 @@ $$;
 create trigger trg_asset_status_transition before update on asset
     for each row execute function trg_asset_status_transition();
 
--- 合同进入 ACTIVE 必须至少关联一个项目（数据库兜底，服务层仍做友好校验）
+-- 合同进入 ACTIVE 必须至少关联一个项目；外委合同豁免（ADR-0023）
 create or replace function trg_contract_active_requires_project() returns trigger
 language plpgsql as $$
 begin
-    if new.contract_status = 'ACTIVE' then
+    if new.contract_status = 'ACTIVE' and new.contract_type <> 'OUTSOURCE' then
         if not exists (select 1 from project_contract_relation
                        where contract_id = new.id) then
             raise exception 'contract % cannot be ACTIVE without a project', new.id;
